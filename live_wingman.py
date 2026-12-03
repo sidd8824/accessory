@@ -136,8 +136,10 @@ def run_interactive_cli(mem: MemoryEngine, quiet: bool = False):
             break
         elif line == "/notes":
             list_notes_cli(mem)
+            continue
         elif line == "/add":
             add_note_interactive(mem)
+            continue
         elif line == "/quiet":
             copilot.enable_audio = not copilot.enable_audio
             state = "OFF" if not copilot.enable_audio else "ON"
@@ -277,16 +279,183 @@ def run_mic_cli(mem: MemoryEngine, quiet: bool = False):
         request.endAudio()
 
 
+def _buffer_peak(audio_buffer) -> float:
+    """Fast peak amplitude check from an AVAudioPCMBuffer."""
+    frames = int(audio_buffer.frameLength())
+    if frames <= 0:
+        return 0.0
+    step = max(1, frames // 64)
+    float_ch = audio_buffer.floatChannelData()
+    if float_ch:
+        samples = float_ch[0]
+        return max(abs(samples[i]) for i in range(0, frames, step))
+    int16_ch = audio_buffer.int16ChannelData()
+    if int16_ch:
+        samples = int16_ch[0]
+        return max(abs(samples[i]) / 32768.0 for i in range(0, frames, step))
+    return 0.0
+
+
+def listen_for_user_answer(wait_seconds: float = 2.5, threshold: float = 0.04) -> bool:
+    """
+    Listen on the macOS mic during the hesitation window.
+    Returns True if the user starts speaking right away, False if they hesitate.
+    """
+    try:
+        import AVFoundation
+        import Foundation
+    except ImportError:
+        time.sleep(wait_seconds)
+        return False
+
+    audio_engine = AVFoundation.AVAudioEngine.alloc().init()
+    input_node = audio_engine.inputNode()
+    state = {"hits": 0, "peak": 0.0, "start": time.time()}
+
+    def tap_block(audio_buffer, when):
+        # Ignore first 0.25s so pressing Enter on keyboard doesn't falsely trigger
+        if time.time() - state["start"] < 0.25:
+            return
+        peak = _buffer_peak(audio_buffer)
+        state["peak"] = peak
+        if peak >= threshold:
+            state["hits"] += 1
+        else:
+            state["hits"] = max(0, state["hits"] - 1)
+
+    input_node.installTapOnBus_bufferSize_format_block_(0, 2048, None, tap_block)
+    audio_engine.prepare()
+    ok, err = audio_engine.startAndReturnError_(None)
+    if not ok:
+        print(f"⚠️  Mic unavailable ({err}); simulating {wait_seconds}s hesitation...")
+        time.sleep(wait_seconds)
+        return False
+
+    answered = False
+    try:
+        while True:
+            elapsed = time.time() - state["start"]
+            remaining = max(0.0, wait_seconds - elapsed)
+            bars = min(10, int(state["peak"] * 120))
+            meter = "█" * bars + "░" * (10 - bars)
+            sys.stdout.write(f"\r🎙️  Your turn to answer [{meter}] {remaining:.1f}s ")
+            sys.stdout.flush()
+
+            if state["hits"] >= 2:
+                answered = True
+                break
+            if elapsed >= wait_seconds:
+                break
+
+            Foundation.NSRunLoop.currentRunLoop().runUntilDate_(
+                Foundation.NSDate.dateWithTimeIntervalSinceNow_(0.08)
+            )
+    finally:
+        print()
+        audio_engine.stop()
+        input_node.removeTapOnBus_(0)
+
+    return answered
+
+
+def run_roleplay_cli(mem: MemoryEngine, quiet: bool = False, wait_seconds: float = 2.5):
+    """
+    Conversation Roleplay Mode:
+      - Other person's speech = typed text
+      - Your answer = live microphone (detects if you answer or hesitate!)
+    """
+    spec = SpeculativeEngine(mem)
+    gate = InterventionGate()
+    copilot = CopilotDispatcher(enable_audio=not quiet)
+
+    print("=======================================================")
+    print("🎭 WINGMAN ROLEPLAY MODE (Other Person=Text | You=Mic)")
+    print("=======================================================")
+    print("Type what the person in front of you asks, then answer out loud")
+    print(f"(or stay quiet for {wait_seconds:.1f}s to trigger a whisper).")
+    print("Commands: /notes  /add  /quiet  /quit")
+    print("-------------------------------------------------------")
+
+    while True:
+        try:
+            line = input("\nOther Person > ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nExiting Roleplay Mode.")
+            break
+
+        if not line:
+            continue
+        if line == "/quit":
+            print("Exiting Roleplay Mode.")
+            break
+        elif line == "/notes":
+            list_notes_cli(mem)
+            continue
+        elif line == "/add":
+            add_note_interactive(mem)
+            continue
+        elif line == "/quiet":
+            copilot.enable_audio = not copilot.enable_audio
+            print(f"🔊 Audio whisper is now {'ON' if copilot.enable_audio else 'OFF'}.")
+            continue
+
+        spec.reset_stream()
+        words = line.split()
+        prefetched_info = None
+        sys.stdout.write("🗣️  ")
+        sys.stdout.flush()
+        for idx, word in enumerate(words, start=1):
+            sys.stdout.write(f"{word} ")
+            sys.stdout.flush()
+            ev = spec.process_incoming_token(word)
+            if ev["prefetched"] and prefetched_info is None:
+                prefetched_info = (idx, len(words), word, ev["latency_ms"])
+            time.sleep(0.08)
+        print()
+
+        staged = spec.get_staged_memory()
+        if prefetched_info:
+            idx, total, trig, lat = prefetched_info
+            print(f"⚡ Trigger: word #{idx}/{total} ('{trig}') | Pre-fetch: {lat}ms")
+        else:
+            print("⚡ Trigger: none")
+
+        decision = gate.decide(line, staged)
+        if decision["decision"] == "SILENCE":
+            print(f"🔇 Gate: SILENCE ({decision['reason']}) — no help needed.")
+            print("-" * 55)
+            continue
+
+        print(f"🟢 Gate: SPEAK eligible ({decision['reason']}). Checking if you need help...")
+        user_answered = listen_for_user_answer(wait_seconds=wait_seconds)
+
+        if user_answered:
+            print("✋ You answered right away — whisper canceled! (You didn't need help)")
+        else:
+            print("⏱️  Hesitation detected — sending micro-nudge!")
+            nudge = copilot.generate_micro_nudge(line, staged)
+            copilot.whisper_to_ear(nudge)
+        print("-" * 55)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Wingman Live CLI")
     parser.add_argument("--mic", action="store_true", help="Use live macOS microphone input")
+    parser.add_argument(
+        "--roleplay",
+        action="store_true",
+        help="Other person=text, Your answer=live mic (tests hesitation detection)",
+    )
+    parser.add_argument("--wait", type=float, default=2.5, help="Hesitation window in seconds (roleplay)")
     parser.add_argument("--quiet", action="store_true", help="Disable spoken audio output")
     args = parser.parse_args()
 
     mem = MemoryEngine()
     seed_sample_data(mem)
 
-    if args.mic:
+    if args.roleplay:
+        run_roleplay_cli(mem, quiet=args.quiet, wait_seconds=args.wait)
+    elif args.mic:
         run_mic_cli(mem, quiet=args.quiet)
     else:
         run_interactive_cli(mem, quiet=args.quiet)
