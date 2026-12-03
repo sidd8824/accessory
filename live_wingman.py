@@ -186,13 +186,27 @@ def run_mic_cli(mem: MemoryEngine, quiet: bool = False):
     copilot = CopilotDispatcher(enable_audio=not quiet)
 
     audio_engine = AVFoundation.AVAudioEngine.alloc().init()
+    input_node = audio_engine.inputNode()
+    hw_format = input_node.inputFormatForBus_(0)
+    print(f"🎙️  Audio input format: {int(hw_format.sampleRate())} Hz, {hw_format.channelCount()} ch")
+
     request = Speech.SFSpeechAudioBufferRecognitionRequest.alloc().init()
     request.setShouldReportPartialResults_(True)
 
-    state = {"last_word_count": 0, "last_text": "", "last_update": time.time(), "fired": False}
+    state = {
+        "last_word_count": 0,
+        "last_text": "",
+        "last_update": time.time(),
+        "fired": False,
+        "buffers": 0,
+    }
     lock = threading.Lock()
 
     def result_handler(result, error):
+        if error is not None:
+            err_msg = str(error.localizedDescription()) if hasattr(error, "localizedDescription") else str(error)
+            if "No speech detected" not in err_msg:
+                print(f"\n⚠️  Speech recognizer notice: {err_msg}")
         if result is not None:
             transcript = str(result.bestTranscription().formattedString())
             words = transcript.split()
@@ -213,14 +227,15 @@ def run_mic_cli(mem: MemoryEngine, quiet: bool = False):
                     state["last_update"] = time.time()
                     state["fired"] = False
 
-    recognizer.recognitionTaskWithRequest_resultHandler_(request, result_handler)
-    input_node = audio_engine.inputNode()
-    recording_format = input_node.outputFormatForBus_(0)
+    # Keep strong reference to task so it isn't garbage-collected
+    _task = recognizer.recognitionTaskWithRequest_resultHandler_(request, result_handler)
 
     def tap_block(audio_buffer, when):
+        state["buffers"] += 1
         request.appendAudioPCMBuffer_(audio_buffer)
 
-    input_node.installTapOnBus_bufferSize_format_block_(0, 1024, recording_format, tap_block)
+    # Pass None for format so AVAudioEngine uses the active mic's native format (fixes Bluetooth HFP mismatch)
+    input_node.installTapOnBus_bufferSize_format_block_(0, 4096, None, tap_block)
     audio_engine.prepare()
     ok, err = audio_engine.startAndReturnError_(None)
     if not ok:
