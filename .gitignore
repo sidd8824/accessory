@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+
+# Local databases & runtime data
+*.db
+*.sqlite
+*.sqlite3
+
+# Secrets & environment
+.env
+.env.local
+
+# AI / SLM model weights & checkpoints
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+models/
+checkpoints/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
