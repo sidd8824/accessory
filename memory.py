@@ -47,7 +47,7 @@ class MemoryEngine:
         conn.close()
 
     def add_note(self, topic: str, summary: str, full_text: str, keywords: List[str], days_ago: int = 0, category: str = "general"):
-        created_at = datetime.datetime.now() - datetime.timedelta(days=days_ago)
+        created_at = (datetime.datetime.now() - datetime.timedelta(days=days_ago)).isoformat()
         keywords_str = " ".join([k.lower() for k in keywords])
 
         conn = sqlite3.connect(self.db_path)
@@ -93,7 +93,7 @@ class MemoryEngine:
             params = [query_terms]
 
             if temporal_days_max is not None:
-                cutoff = datetime.datetime.now() - datetime.timedelta(days=temporal_days_max)
+                cutoff = (datetime.datetime.now() - datetime.timedelta(days=temporal_days_max)).isoformat()
                 sql += " AND n.created_at >= ?"
                 params.append(cutoff)
 
@@ -116,8 +116,27 @@ class MemoryEngine:
             conn.close()
             return []
 
+    def count_notes(self) -> int:
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute("SELECT COUNT(*) FROM notes")
+        count = cursor.fetchone()[0]
+        conn.close()
+        return count
+
+    def list_notes(self) -> List[Dict[str, Any]]:
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, created_at, category, topic, summary FROM notes ORDER BY created_at DESC")
+        rows = [dict(r) for r in cursor.fetchall()]
+        conn.close()
+        return rows
+
 def seed_sample_data(engine: MemoryEngine):
-    """Seed sample notes that mimic real student/founder conversations."""
+    """Seed sample notes only if the vault is currently empty."""
+    if engine.count_notes() > 0:
+        return
     # 1. Project pricing from 7 days ago ("last week")
     engine.add_note(
         topic="Cloud Server Pricing Agreement",
