@@ -296,32 +296,54 @@ def _buffer_peak(audio_buffer) -> float:
     return 0.0
 
 
-def listen_for_user_answer(wait_seconds: float = 2.5, threshold: float = 0.04) -> bool:
+def listen_for_user_answer(wait_seconds: float = 3.0) -> str:
     """
-    Listen on the macOS mic during the hesitation window.
-    Returns True if the user starts speaking right away, False if they hesitate.
+    Listen on the macOS mic during the user's reply window and transcribe what they say.
+    Returns the transcribed string ("" if the user stayed silent).
     """
     try:
         import AVFoundation
         import Foundation
+        import Speech
     except ImportError:
         time.sleep(wait_seconds)
-        return False
+        return ""
+
+    if Speech.SFSpeechRecognizer.authorizationStatus() != Speech.SFSpeechRecognizerAuthorizationStatusAuthorized:
+        time.sleep(wait_seconds)
+        return ""
+
+    recognizer = Speech.SFSpeechRecognizer.alloc().init()
+    if not recognizer or not recognizer.isAvailable():
+        time.sleep(wait_seconds)
+        return ""
 
     audio_engine = AVFoundation.AVAudioEngine.alloc().init()
     input_node = audio_engine.inputNode()
-    state = {"hits": 0, "peak": 0.0, "start": time.time()}
+    request = Speech.SFSpeechAudioBufferRecognitionRequest.alloc().init()
+    request.setShouldReportPartialResults_(True)
+
+    state = {
+        "text": "",
+        "peak": 0.0,
+        "start": time.time(),
+        "last_word_time": None,
+    }
+    lock = threading.Lock()
+
+    def result_handler(result, error):
+        if result is not None:
+            transcript = str(result.bestTranscription().formattedString()).strip()
+            with lock:
+                if transcript and transcript != state["text"]:
+                    state["text"] = transcript
+                    state["last_word_time"] = time.time()
+
+    _task = recognizer.recognitionTaskWithRequest_resultHandler_(request, result_handler)
 
     def tap_block(audio_buffer, when):
-        # Ignore first 0.25s so pressing Enter on keyboard doesn't falsely trigger
-        if time.time() - state["start"] < 0.25:
-            return
-        peak = _buffer_peak(audio_buffer)
-        state["peak"] = peak
-        if peak >= threshold:
-            state["hits"] += 1
-        else:
-            state["hits"] = max(0, state["hits"] - 1)
+        state["peak"] = _buffer_peak(audio_buffer)
+        request.appendAudioPCMBuffer_(audio_buffer)
 
     input_node.installTapOnBus_bufferSize_format_block_(0, 2048, None, tap_block)
     audio_engine.prepare()
@@ -329,22 +351,30 @@ def listen_for_user_answer(wait_seconds: float = 2.5, threshold: float = 0.04) -
     if not ok:
         print(f"⚠️  Mic unavailable ({err}); simulating {wait_seconds}s hesitation...")
         time.sleep(wait_seconds)
-        return False
+        return ""
 
-    answered = False
+    max_total = wait_seconds + 3.0
     try:
         while True:
-            elapsed = time.time() - state["start"]
-            remaining = max(0.0, wait_seconds - elapsed)
+            now = time.time()
+            elapsed = now - state["start"]
+            with lock:
+                spoken = state["text"]
+                last_w = state["last_word_time"]
+
             bars = min(10, int(state["peak"] * 120))
             meter = "█" * bars + "░" * (10 - bars)
-            sys.stdout.write(f"\r🎙️  Your turn to answer [{meter}] {remaining:.1f}s ")
+            preview = (spoken[:36] + "...") if len(spoken) > 36 else spoken
+            sys.stdout.write(f"\r🎙️  Listening [{meter}] {elapsed:.1f}s | You: \"{preview}\"   ")
             sys.stdout.flush()
 
-            if state["hits"] >= 2:
-                answered = True
+            # If user hasn't said anything by wait_seconds, they are stuck
+            if not spoken and elapsed >= wait_seconds:
                 break
-            if elapsed >= wait_seconds:
+            # If user started speaking, wait until ~1.1s pause after their last word (or max_total)
+            if spoken and last_w and (now - last_w >= 1.1):
+                break
+            if elapsed >= max_total:
                 break
 
             Foundation.NSRunLoop.currentRunLoop().runUntilDate_(
@@ -354,8 +384,9 @@ def listen_for_user_answer(wait_seconds: float = 2.5, threshold: float = 0.04) -
         print()
         audio_engine.stop()
         input_node.removeTapOnBus_(0)
+        request.endAudio()
 
-    return answered
+    return state["text"]
 
 
 def run_roleplay_cli(mem: MemoryEngine, quiet: bool = False, wait_seconds: float = 2.5):
@@ -426,13 +457,22 @@ def run_roleplay_cli(mem: MemoryEngine, quiet: bool = False, wait_seconds: float
             print("-" * 55)
             continue
 
-        print(f"🟢 Gate: SPEAK eligible ({decision['reason']}). Checking if you need help...")
-        user_answered = listen_for_user_answer(wait_seconds=wait_seconds)
+        print(f"🟢 Gate: SPEAK eligible ({decision['reason']}). Listening to your reply...")
+        user_speech = listen_for_user_answer(wait_seconds=wait_seconds)
+        if user_speech:
+            print(f"🗣️  You said: \"{user_speech}\"")
 
-        if user_answered:
-            print("✋ You answered right away — whisper canceled! (You didn't need help)")
+        eval_result = gate.evaluate_user_response(user_speech, staged)
+        action = eval_result["action"]
+
+        if action == "SILENCE":
+            print(f"✅ {eval_result['reason']} — staying silent!")
+        elif action == "CORRECT":
+            print(f"🚨 {eval_result['reason']} — whispering correction!")
+            nudge = eval_result["prefix"] + copilot.generate_micro_nudge(line, staged)
+            copilot.whisper_to_ear(nudge)
         else:
-            print("⏱️  Hesitation detected — sending micro-nudge!")
+            print(f"⏱️  {eval_result['reason']} — whispering micro-nudge!")
             nudge = copilot.generate_micro_nudge(line, staged)
             copilot.whisper_to_ear(nudge)
         print("-" * 55)
