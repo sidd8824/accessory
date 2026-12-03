@@ -45,7 +45,7 @@ class CopilotDispatcher:
         print(f"\n🎧 [IN-EAR WHISPER]: \"{text}\"")
         if self.enable_audio:
             try:
-                # Use macOS built-in speech at slightly elevated speech rate
-                subprocess.Popen(["say", "-r", "220", text])
+                # Run synchronously so Bluetooth/audio output finishes cleanly
+                subprocess.run(["say", "-r", "200", text], check=False)
             except Exception as e:
-                pass
+                print(f"⚠️  Audio whisper error: {e}")

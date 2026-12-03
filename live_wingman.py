@@ -385,6 +385,8 @@ def listen_for_user_answer(wait_seconds: float = 3.0) -> str:
         audio_engine.stop()
         input_node.removeTapOnBus_(0)
         request.endAudio()
+        # Allow Bluetooth earphones time to switch from Mic (HFP) back to Audio (A2DP)
+        time.sleep(0.6)
 
     return state["text"]
 
