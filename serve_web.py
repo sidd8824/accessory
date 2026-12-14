@@ -8,6 +8,7 @@ from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
+from agent_api import run_agent
 from api.evaluate import handler as EvaluateHandler
 from recording import MAX_AUDIO_BYTES, MAX_JSON_BYTES, propose_notes, recording_status
 from speech import analyze
@@ -18,14 +19,14 @@ class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
 
     def do_GET(self):
         if urlsplit(self.path).path == "/api/recording/status":
-            return self.send_json(200, recording_status())
+            return self.send_json(200, dict(recording_status(), agent=True))
         super().do_GET()
 
     def do_POST(self):
         path = urlsplit(self.path).path
         if path == "/api/evaluate":
             return EvaluateHandler.do_POST(self)
-        if path not in ("/api/transcribe", "/api/notes"):
+        if path not in ("/api/transcribe", "/api/notes", "/api/agent"):
             return self.send_json(404, {"error": "Unknown endpoint."})
         audio = path == "/api/transcribe"
         if self.headers.get_content_type() != ("audio/wav" if audio else "application/json"):
@@ -41,9 +42,13 @@ class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
                                  language=query.get("language", ["auto"])[0],
                                  speakers=query.get("speakers") == ["1"],
                                  preview=query.get("preview") == ["1"])
+            elif path == "/api/agent":
+                result = run_agent(json.loads(payload))
             else:
                 result = propose_notes(json.loads(payload))
             return self.send_json(200, result)
+        except RecursionError:
+            return self.send_json(400, {"error": "Input nesting exceeds the supported limit."})
         except ValueError as exc:
             return self.send_json(400, {"error": str(exc)})
         except RuntimeError as exc:
