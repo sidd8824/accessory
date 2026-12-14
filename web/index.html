@@ -68,6 +68,7 @@
           <div class="shortcut">
             <i data-i="lock-keyhole"></i><span id="privacy-line">Only notes are saved on this device</span>
           </div>
+          <p id="live-words" hidden></p>
           <div id="feedback" aria-live="polite">
             <span id="status"></span
             ><button id="use-highlights" class="btn" hidden>Use highlights instead</button>
@@ -150,6 +151,7 @@
       >
       <div id="local-speech" hidden>
         <label>Speech model<select id="speech-model"></select></label>
+        <label class="check"><input id="speech-live" type="checkbox" />Live caption preview</label>
         <label class="check" id="speaker-option"
           ><input id="speech-speakers" type="checkbox" />Estimate speakers after recording</label
         >

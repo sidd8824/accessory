@@ -1124,6 +1124,12 @@ main > section {
     scroll-padding-bottom: calc(var(--tabs) + 14px);
   }
 }
+#live-words {
+  max-width: min(90vw, 540px);
+  margin-top: 14px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
 #local-speech,
 #speech-lines {
   display: grid;

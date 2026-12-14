@@ -189,6 +189,7 @@ function recorderUI(live) {
 $("pause").onclick = () => {
   if (recorder?.state === "recording") {
     recorder.pause();
+    SpeechPilot.pause(true);
     clearTimeout(stopTimer);
     pausedAt = performance.now();
     $("state").textContent = "Paused";
@@ -197,6 +198,7 @@ $("pause").onclick = () => {
     drawWave();
   } else if (recorder?.state === "paused") {
     recorder.resume();
+    SpeechPilot.pause(false);
     startClock += performance.now() - pausedAt;
     pausedAt = 0;
     stopAfter(295000 - performance.now() + startClock);
@@ -739,6 +741,7 @@ $("file").onchange = (e) => {
 };
 
 function release() {
+  SpeechPilot.stop();
   clearInterval(ticker);
   clearTimeout(stopTimer);
   stream?.getTracks().forEach((t) => t.stop());
@@ -795,6 +798,7 @@ $("record-button").onclick = async () => {
       processAudio();
     };
     capture.start();
+    SpeechPilot.start(stream, opts);
     $("record").classList.add("live");
     $("state").textContent = "Recording";
     $("record-label").textContent = "Stop recording";

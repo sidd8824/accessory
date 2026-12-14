@@ -1,7 +1,8 @@
 "use strict";
 window.SpeechPilot = (() => {
   const by = (id) => document.getElementById(id);
-  let state = {};
+  let state = {},
+    session;
   function configure(status) {
     state = status;
     const choices = Object.entries(status.models || {});
@@ -19,7 +20,7 @@ window.SpeechPilot = (() => {
     by("speech-language").value = "auto";
     by("model-status").textContent = choices.length
       ? "Local processing. Mixed language rechecks short sections and may retry with another installed model. Speaker labels are estimates, not identity checks."
-      : "Whisper Base runs in this browser. First use downloads the model. Mixed language and speaker estimates require the local server.";
+      : "Whisper Base runs in this browser. First use downloads the model. Mixed language, speaker estimates and live preview require the local server.";
     by("engine").textContent = choices.length
       ? "Local Whisper" + (status.notes ? " + Qwen" : " · Highlights")
       : "Browser Whisper · 5 min limit";
@@ -30,6 +31,7 @@ window.SpeechPilot = (() => {
       language: by("speech-language").value,
       speakers: state.speakers && by("speech-speakers").checked,
       review: by("speech-review").checked,
+      captions: by("speech-live").checked,
       notes: state.notes,
     };
   }
@@ -41,6 +43,66 @@ window.SpeechPilot = (() => {
       preview: preview ? "1" : "0",
     });
     return request("/api/transcribe?" + query, { method: "POST", body: wav(pcm) });
+  }
+  async function start(stream, opts) {
+    if (!opts.model || !opts.captions) return;
+    const label = by("live-words");
+    const active = (session = { frames: [], busy: false, epoch: 0 });
+    label.hidden = false;
+    label.textContent = "Live preview · Listening…";
+    try {
+      const ctx = (active.context = new AudioContext({ sampleRate: 16000 }));
+      await ctx.audioWorklet.addModule("/captions-worklet.js");
+      if (session !== active) return;
+      const source = ctx.createMediaStreamSource(stream);
+      const processor = new AudioWorkletNode(ctx, "caption-input", {
+        channelCount: 1,
+        channelCountMode: "explicit",
+      });
+      source.connect(processor).connect(ctx.destination);
+      let count = 0;
+      processor.port.onmessage = async (e) => {
+        if (session !== active || active.paused) return;
+        active.frames.push(e.data);
+        if (active.frames.length > 32) active.frames.shift();
+        if (++count % 12 || active.busy) return;
+        const pcm = new Float32Array(active.frames.length * 4000);
+        active.frames.forEach((f, i) => pcm.set(f, i * 4000));
+        if (!pcm.some((v) => Math.abs(v) > 0.002)) return;
+        const epoch = active.epoch;
+        active.busy = true;
+        try {
+          const { segments } = await run(pcm, opts, true);
+          if (session === active && active.epoch === epoch)
+            label.textContent =
+              "Preview · " +
+              (segments
+                .filter((s) => !s.warnings.length)
+                .map((s) => s.text)
+                .join(" ")
+                .slice(-150) || "Listening…");
+        } catch {
+          if (session === active) label.textContent = "Preview unavailable. Recording continues.";
+        } finally {
+          active.busy = false;
+        }
+      };
+    } catch {
+      if (session === active) label.textContent = "Live captions unavailable here. Recording continues.";
+    }
+  }
+  function pause(value) {
+    if (!session) return;
+    session.paused = value;
+    session.frames = [];
+    session.epoch++;
+    by("live-words").textContent = value ? "Preview paused" : "Preview · Listening…";
+  }
+  function stop() {
+    session?.context?.close().catch(() => {});
+    session = null;
+    by("live-words").hidden = true;
+    by("live-words").textContent = "";
   }
   // Review is temporary. Closing the dialog discards the audio and draft transcript.
   function review(report, blob) {
@@ -100,5 +162,5 @@ window.SpeechPilot = (() => {
       dialog.scrollTop = 0;
     });
   }
-  return { configure, options, run, review };
+  return { configure, options, run, start, pause, stop, review };
 })();
