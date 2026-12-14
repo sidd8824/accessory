@@ -17,6 +17,7 @@
     local: ["Wingman", "audio-lines"],
   };
   const states = {
+    blocked: "Blocked",
     clarify: "Needs details",
     permission: "Needs access",
     draft: "Draft",
@@ -55,7 +56,8 @@
     const d = new Date(ms);
     return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
   }
-  const idle = (t) => ["done", "cancelled"].includes(t.state);
+  const idle = (t) =>
+    ["done", "cancelled", "blocked"].includes(t.state) || (t.personal && t.state === "clarify");
   const sample = (t) => !["local", "notes"].includes(t.app);
   const find = (id) => tasks.find((t) => t.id === id);
   const emptyFilters = () => ({ q: "", state: "", day: "", app: "" });
@@ -128,7 +130,19 @@
     const item = { at: t.updated, request, text, state, preview: t.preview };
     t.log.push(item);
     tasks = [t, ...tasks.filter((other) => other.id !== t.id)];
-    if (!privateMode && !WM.prefs().private) WM.set(KEY, tasks);
+    if (!privateMode && !WM.prefs().private) {
+      const latest = WM.get(KEY, []);
+      tasks = [
+        t,
+        ...latest
+          .filter((other) => other.id !== t.id)
+          .map((other) => {
+            const cached = find(other.id);
+            return cached && cached.updated === other.updated ? cached : other;
+          }),
+      ];
+      WM.set(KEY, tasks);
+    }
     current = t.id;
     turns.push({ id: t.id, item });
   }
@@ -151,6 +165,15 @@
     return text ? `<div class="wa-preview">${esc(text)}</div>` : "";
   }
   function evidence(t) {
+    if (t.personal) {
+      const link = /^https:\/\/en\.wikipedia\.org\/wiki\//.test(t.url)
+        ? `<a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">Open Wikipedia source</a>`
+        : "";
+      return (
+        link +
+        (t.evidence ? `<details><summary>Sources and checks</summary>${preview(t.evidence)}</details>` : "")
+      );
+    }
     return t.evidence
       ? `<details><summary>Review sample sources</summary>${preview(t.evidence)}</details>`
       : "";
@@ -160,6 +183,21 @@
     const act = (action, label, glyph, primary = false) =>
       button(action, label, glyph, t.id, primary ? "btn primary" : "btn");
     const parts = [];
+    if (t.personal) {
+      if (t.state === "draft")
+        return (
+          act("edit", "Edit draft", "pencil") +
+          act("download", "Download draft", "download", true) +
+          act("cancel", "Discard", "x")
+        );
+      if (t.state === "clarify" && !inSheet)
+        return (t.ref?.ids || [])
+          .map((_, i) => chip(["First", "Second", "Third", "Fourth", "Fifth"][i] + " source"))
+          .join("");
+      if (t.state === "done" && !inSheet && !t.preview && t.ref?.ids.length && WingAgent.active)
+        return chip("Summarize that") + chip("Draft a follow-up about that");
+      return "";
+    }
     if (t.state === "permission") {
       parts.push(
         act("allow", "Allow sample access", "check", true),
@@ -229,7 +267,7 @@
   }
 
   function chat() {
-    const any = turns.length > 0;
+    const any = turns.length > 0 || WingAgent.active || WingAgent.busy;
     const open = tasks.filter((t) => !idle(t)).length;
     $("#assistant").innerHTML = `
       <div class="page-title"><h1>Assistant</h1>
@@ -250,11 +288,20 @@
             <p>Ask about your notes or try a sample task.</p>
           </div>`
         }
+        ${
+          privateMode
+            ? ""
+            : `<div class="wa-controls agent-tools">
+          ${WingAgent.busy ? button("abortLookup", "Cancel lookup", "x", "", "wa-chip") : button("sources", WingAgent.label(), "database", "", WingAgent.active ? "btn primary" : "wa-chip")}
+          ${Recorder.agentReady && !WingAgent.busy ? button("article", "Wikipedia", "globe", "", "wa-chip") : ""}
+          <small role="status">${WingAgent.busy ? "Checking evidence…" : WingAgent.active ? "Personal · " + Recorder.destination : ""}</small>
+        </div>`
+        }
         <form class="wa-compose">
           <textarea id="wa-question" rows="2" aria-label="Ask Wingman" maxlength="3000"
             placeholder="${any ? "Ask a follow-up or start a task…" : "Ask Wingman…"}">${esc(draftInput)}</textarea>
           <div class="wa-controls">
-            ${button("examples", "Examples", "layout-grid", "", "wa-chip")}
+            ${WingAgent.active ? "" : button("examples", "Examples", "layout-grid", "", "wa-chip")}
             ${button("voice", "Voice check", "audio-lines", "", "wa-chip")}
             <span class="wa-spacer"></span>
             ${button("Dictate", "", "mic", "", "icon-btn")}
@@ -263,7 +310,7 @@
           <div class="wa-listening" role="status"></div>
         </form>
         <div class="wa-foot">${icon(privateMode ? "lock" : "shield-check")}
-          ${privateMode ? "Private · Activity stays in memory" : "Activity saved in this browser"} · Integrations are simulated
+          ${privateMode ? "Private · Activity stays in memory" : "Activity saved in this browser"} · ${WingAgent.active ? "Read-only sources · Drafts stay local" : "Connected app examples are simulated"}
         </div>
         ${any ? "" : exampleList(false)}
       </div>`;
@@ -597,6 +644,8 @@
   }
 
   function transition(t, action, request) {
+    if (t.personal && action !== "cancel")
+      return reply(request, "This is a local draft. No message was sent.");
     const name =
       request ||
       {
@@ -649,7 +698,7 @@
     WM.modal(
       "Edit " + (t.state === "draft" ? "draft" : "details"),
       `<div class="wa-sheet">
-      <label>Sample · ${apps[t.app][0]}<textarea id="wa-edit" rows="10">${esc(t.preview)}</textarea></label>
+      <label>${t.personal ? "Local draft" : "Sample · " + apps[t.app][0]}<textarea id="wa-edit" rows="10">${esc(t.preview)}</textarea></label>
       <div class="wa-controls">${button("save", "Save changes", "check", t.id, "btn primary")}${button("close", "Discard changes")}</div></div>`,
     );
   }
@@ -833,6 +882,84 @@
     turns.at(-1).links = open.map((task) => task.id);
   }
 
+  function lookup(request, web = false) {
+    if (WingAgent.busy) return WM.toast("A lookup is already running.");
+    const question = web ? "Wikipedia · " + request : request;
+    WingAgent.run(
+      request,
+      (result) => {
+        const labels = result.labels || [];
+        const task = start("notes", web ? "Wikipedia lookup" : "Personal · " + result.skill, question, {
+          personal: true,
+          ref: result.ref,
+          url: result.url,
+          evidence: [...labels, ...(result.checks || [])].join("\n"),
+          preview: result.draft,
+          options: [],
+        });
+        const done = result.state === "done";
+        record(
+          task,
+          result.state,
+          done
+            ? web
+              ? "Article retrieved."
+              : "Found " + labels.length + " supporting source" + (labels.length === 1 ? "." : "s.")
+            : result.text,
+        );
+        if (done) turns.at(-1).detail = result.text;
+        if (location.hash === "#assistant") {
+          chat();
+          const p = WM.prefs();
+          if (
+            p.voice &&
+            !document.hidden &&
+            !$("#sheet").open &&
+            !(p.focusUntil > Date.now()) &&
+            (p.continuous || p.speech !== "minimal")
+          )
+            read($(".wa-turn:last-child .wa-read"), turns.at(-1), p.speech !== "detailed" && !p.continuous);
+        } else if (location.hash === "#activity") activity();
+      },
+      web,
+    );
+  }
+  function article() {
+    if (!Recorder.agentReady) return WM.toast("Pair the Mac backend first.");
+    WM.form(
+      "Look up a public topic",
+      `<p class="subtle">Only the article title below goes to Wikipedia through your Mac. Leave personal details out. Requests appear in Activity.</p>
+      <label>Wikipedia article title<input required maxlength="150" name="topic" placeholder="Linked list"></label>`,
+      "Look up article",
+      ({ topic }) => {
+        if (!topic.trim()) return;
+        WM.close();
+        lookup(topic.trim(), true);
+        chat();
+      },
+    );
+  }
+  function sources(selected) {
+    WingAgent.choose(() => {
+      current = null;
+      chat();
+      $("#wa-question").focus();
+    }, selected);
+  }
+  async function exportDraft(t) {
+    const body = t.preview;
+    if (!(await WingAgent.valid(t.ref)) || t.preview !== body || find(t.id) !== t || t.state !== "draft")
+      return WM.toast("Source unavailable or changed. Generate a fresh draft first.");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([body], { type: "text/plain;charset=utf-8" }));
+    a.download = "wingman-draft.txt";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    record(t, "done", "Draft download requested. Nothing was sent.", "Download draft");
+    WM.close();
+    show(page);
+  }
+
   function handle(request) {
     const q = request
       .toLowerCase()
@@ -840,6 +967,23 @@
       .replace(/[.!?]+$/, "")
       .trim();
     const t = find(current);
+    const rule = WingRules.handle(request);
+    if (rule)
+      return rule.state === "done"
+        ? local(request, "Reminder preferences", rule.text)
+        : reply(request, rule.text);
+    if (
+      WingAgent.active &&
+      !/^(?:talk to me|end conversation|stop talking|what.s the status of my tasks|status|remind me|set a reminder|do not remind me|don't remind me)\b/.test(
+        q,
+      )
+    ) {
+      if (t?.personal && t.state === "draft" && /^(cancel|discard|no)$/.test(q))
+        return transition(t, "cancel", request);
+      if (/^(yes|send it|approve|go ahead|confirm)$/.test(q))
+        return reply(request, "Personal mode prepares drafts only. Nothing was sent.");
+      return lookup(request);
+    }
     if (/compare/.test(q) && /email|mail/.test(q) && /brief|drive|document/.test(q)) {
       return integration(start("drive", "Hardware brief and email", request, { compare: true }), request);
     }
@@ -907,6 +1051,7 @@
         q,
       )
     ) {
+      if (t?.personal) return reply(request, "Personal drafts cannot send messages.");
       if (!t || (idle(t) && q !== "resume"))
         return reply(request, "There’s no current action to approve. Open a task in Activity to review it.");
       const action = /^(no|cancel)/.test(q)
@@ -1164,6 +1309,7 @@
       .trim()
       .slice(0, 3000);
     if (!request) return;
+    if (WingAgent.busy) return WM.toast("Cancel the current lookup first.");
     if (location.hash !== "#assistant") {
       WM.close();
       window.addEventListener(
@@ -1190,6 +1336,7 @@
       turns.length > previous &&
       prefs.voice &&
       !privateMode &&
+      !(prefs.focusUntil > Date.now()) &&
       (prefs.continuous || prefs.speech !== "minimal") &&
       page === "assistant" &&
       !$("#assistant").hidden &&
@@ -1210,6 +1357,13 @@
     }
     const t = find(value);
     if (recognition) stop();
+    if (action === "sources") return sources();
+    if (action === "article") return article();
+    if (action === "download" && t?.personal) return exportDraft(t);
+    if (action === "abortLookup") {
+      WingAgent.cancel();
+      return chat();
+    }
     if (action === "review") return review(value);
     if (action === "endTalk") return ask("End conversation");
     if (action === "ask") return ask(value);
@@ -1250,6 +1404,7 @@
       local(value, "Reminder set", `${title} · ${date(at)} at ${time(at)}`);
     }
     if (action === "save" && t) {
+      if (t.personal && t.state !== "draft") return WM.toast("This draft is closed.");
       const changed = $("#wa-edit").value.trim();
       if (!changed) return WM.toast("Add details before saving.");
       t.preview = changed;
@@ -1274,6 +1429,7 @@
       return show(page);
     }
     if (action === "new") {
+      WingAgent.reset();
       turns = [];
       current = null;
       draftInput = "";
@@ -1312,6 +1468,7 @@
   }
 
   function clear() {
+    WingAgent.reset();
     stop();
     tasks = [];
     current = null;

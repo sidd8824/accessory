@@ -104,6 +104,7 @@
         rows.push({
           id: "note:" + note.id + "/" + index,
           note: note.id,
+          kind: item.kind,
           revision: note.created,
           excerpt: item.text,
           title: item.title || note.title,
@@ -780,7 +781,10 @@
     if (reply) {
       const expected = amount(cue),
         actual = amount(reply);
-      if (money && (reply.replace(/\d+(?:\.\d+)?\s*(?:%|percent)/gi, "").match(/\d[\d,.]*/g) || []).length > 1)
+      if (
+        money &&
+        (reply.replace(/\d+(?:\.\d+)?\s*(?:%|percent)/gi, "").match(/\d[\d,.]*/g) || []).length > 1
+      )
         return;
       if (normalize(reply).includes(valueKey(cue)) || (expected !== null && actual === expected)) return;
       if (money && actual !== null && expected !== null && actual !== expected) cue = "Correction · " + cue;
@@ -1146,5 +1150,18 @@
     clearLive();
     stop();
   }
-  window.Vault = { show, recall, stop, clear, example: () => memoryAction("examples") };
+  function agentSources() {
+    if (wm().prefs().private) return [];
+    const notes = Recorder.loadNotes().filter((n) => n.engine !== "Sample");
+    return personalRows(saved(), notes)
+      .filter((r) => !r.blocked && r.revision)
+      .map((r) => ({
+        id: r.id,
+        title: [...new Set([r.note && r.tags[0], r.title].filter(Boolean))].join(" · "),
+        text: r.text,
+        created: r.revision,
+        kind: r.kind || "Memory",
+      }));
+  }
+  window.Vault = { agentSources, show, recall, stop, clear, example: () => memoryAction("examples") };
 })();

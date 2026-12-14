@@ -45,6 +45,13 @@ function time(ms) {
 
 const macKey = "wingman.mac.session";
 let mac = "";
+let agentReady = false;
+function setBackend(state) {
+  agentReady = state.agent === true;
+  SpeechPilot.configure(state);
+  window.WingAgent?.reset();
+  if (location.hash === "#assistant") Assistant.show("assistant");
+}
 function parseMac(code) {
   if (!/^[a-z0-9-]{1,63}\.[A-Za-z0-9_-]{43}$/.test(code)) throw new Error("Paste the full pairing code.");
   const [host, token] = code.split(".");
@@ -94,7 +101,7 @@ function pairMac() {
         if (!info.isConnected || busy) return;
         sessionStorage.setItem(macKey, next);
         mac = next;
-        SpeechPilot.configure(state);
+        setBackend(state);
         WM.close();
         WM.toast($("engine").textContent + " connected");
       } catch (e) {
@@ -108,7 +115,7 @@ function pairMac() {
     $("unpair").onclick = () => {
       sessionStorage.removeItem(macKey);
       mac = "";
-      SpeechPilot.configure({});
+      setBackend({});
       WM.close();
       WM.toast("Mac disconnected");
     };
@@ -988,7 +995,7 @@ async function init() {
       WM.toast("Mac offline. Using browser Whisper. Reconnect in Settings.");
     }
   }
-  SpeechPilot.configure(state);
+  setBackend(state);
   $("import").disabled = false;
   if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) $("record-button").disabled = false;
   else $("status").textContent = "Microphone unavailable. Import audio or use HTTPS.";
@@ -996,6 +1003,19 @@ async function init() {
 $("import").disabled = true;
 window.Recorder = {
   pairMac,
+  loadNotes,
+  get agentReady() {
+    return agentReady;
+  },
+  get destination() {
+    return mac && !mac.startsWith("local-") ? "Mac via Cloudflare" : "local Mac";
+  },
+  async agent(data) {
+    if (!agentReady) throw new Error("Connect your updated Mac backend first.");
+    const body = JSON.stringify(data);
+    if (new Blob([body]).size > 250000) throw new Error("Select fewer sources. The request exceeds 250 KB.");
+    return request("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+  },
   saveNote,
   openNote,
   settings,

@@ -497,3 +497,20 @@ h2 + .wa-task {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 }
+
+.agent-tools {
+  margin: 0 0 10px;
+}
+.agent-tools small {
+  color: var(--muted);
+}
+.wa-blocked {
+  color: #ffcc91;
+}
+#agent-scope [hidden] {
+  display: none;
+}
+#agent-scope input, #agent-scope select {
+  max-width: 100%;
+  min-width: 0;
+}
