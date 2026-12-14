@@ -1,6 +1,7 @@
 """Local Whisper transcription and Ollama note proposals."""
 
 import json
+import re
 from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -76,7 +77,10 @@ it out of notes. Keep useful surrounding details that stand on their own.
 
 Capture all supported decisions, topics, and useful details. List explicit meeting
 times, milestones, and deadlines under schedule, preserving the words used for
-the date or time. Label tentative plans as tentative. Do not imply that an event
+the date or time. A sentence can continue across lines. If a weekday is
+followed by a time on the next line, include both in the same deadline and cite
+both line IDs. Preserve the full deadline in the action as well as the schedule.
+Do not add punctuation to times. Label tentative plans as tentative. Do not imply that an event
 was added to a calendar.
 
 Return notes and explicit follow-up commitments, each with supporting input line
@@ -89,6 +93,45 @@ phrase and makes sense in the conversation. Quote the exact original fragment
 and explain the context. Do not invent an event to explain an unclear sentence.
 Omit unresolved wording from the notes. Keep the
 original language where practical."""
+
+
+WEEKDAY = re.compile(r"(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)", re.I)
+TIME_AFTER_DAY = re.compile(r"\s+at\s+(?:0?[1-9]|1[0-2])(?::[0-5]\d)?\s*[ap]\.?m\b", re.I)
+
+
+def preserve_deadlines(notes, segments):
+    """Only extend a bare weekday if the cited speech gives exactly one adjacent time."""
+    continuations = {}
+    for i, line in enumerate(segments):
+        text = line["text"].rstrip()
+        following = segments[i+1] if i+1 < len(segments) else None
+        if following and (line["id"] + 1 != following["id"]
+                          or not isinstance(following.get("start_ms"), int)
+                          or not isinstance(line.get("end_ms"), int)
+                          or line.get("speaker") != following.get("speaker")
+                          or line.get("speaker") in ("Mixed / unclear", "Unclear")
+                          or following.get("start_ms", 0) - line.get("end_ms", 0) > 1500):
+            following = None
+        joined = text + (" " + following["text"].strip() if following else "")
+        for match in re.finditer(r"\b" + WEEKDAY.pattern + r"\b", text, re.I):
+            day = match.group().lower()
+            hit = TIME_AFTER_DAY.match(joined, match.end())
+            ids = [line["id"]]
+            if hit and hit.end() > len(text):
+                ids.append(following["id"])
+            continuations.setdefault(day, []).append((ids, hit.group() if hit else None))
+    for group, field in (("actions", "deadline"), ("schedule", "when")):
+        for item in notes[group]:
+            value = item.get(field)
+            if not isinstance(value, str) or not WEEKDAY.fullmatch(value):
+                continue
+            options = continuations.get(value.lower(), [])
+            if len(options) != 1:
+                continue
+            ids, suffix = options[0]
+            if suffix and ids[0] in item["line_ids"]:
+                item[field] = value + suffix
+                item["line_ids"] = list(dict.fromkeys(item["line_ids"] + ids))
 
 
 def propose_notes(data):
@@ -142,4 +185,5 @@ def propose_notes(data):
         raise RuntimeError("Ollama is unavailable. Start Ollama and retry.") from exc
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise RuntimeError("Qwen3 returned incomplete notes. Try a shorter recording.") from exc
+    preserve_deadlines(notes, segments)
     return notes

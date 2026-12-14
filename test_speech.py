@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 import wave
 
+from recording import preserve_deadlines
 import speech
 from speech_benchmark import words, word_errors
 
@@ -74,3 +75,22 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual(word_errors(words("कल Friday!"), words("कल friday")), 0)
         self.assertEqual(word_errors(words("कल Friday"), words("कल Thursday")), 1)
         self.assertEqual(word_errors([], words("unexpected speech")), 2)
+
+    def test_restore_split_deadline_only_when_supported(self):
+        for second, expected in [
+            ({"text":"at 2pm. Other matters."}, "Thursday at 2pm"),
+            ({"text":"at 2pm", "speaker":"Speaker 2"}, "Thursday"),
+            ({"text":"at 2pm", "start_ms":9500}, "Thursday"),
+            ({"text":"at 2pm and again Thursday at 8pm"}, "Thursday"),
+            ({"text":"Friday at 2pm"}, "Thursday"),
+            ({"text":"at 2pm", "id":3}, "Thursday"),
+        ]:
+            with self.subTest(second=second):
+                segments = [{"id":1,"text":"Slides due Thursday","end_ms":1000},
+                            {"id":2,"start_ms":1000, **second}]
+                notes = {"actions":[{"deadline":"Thursday","line_ids":[1]}],
+                         "schedule":[{"when":"Thursday","line_ids":[1]}]}
+                preserve_deadlines(notes, segments)
+                self.assertEqual(notes["actions"][0]["deadline"], expected)
+                self.assertEqual(notes["schedule"][0]["when"], expected)
+                self.assertEqual(notes["actions"][0]["line_ids"], [1,2] if "2pm" in expected else [1])
