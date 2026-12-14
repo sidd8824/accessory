@@ -86,7 +86,9 @@ was added to a calendar.
 Return notes and explicit follow-up commitments, each with supporting input line
 IDs. Routine meeting dialogue such as introductions is not a follow-up action.
 Use null for unstated owners and deadlines. Omit filler, speculative claims,
-and uncertain names, dates, and amounts.
+and uncertain names, dates, and amounts. Preserve names, numbers, units and
+negation exactly. Use speaker labels only for explicit first-person commitments.
+Never use suggested transcript fixes as evidence.
 
 Suggest a correction only when the replacement both sounds like the misheard
 phrase and makes sense in the conversation. Quote the exact original fragment
@@ -134,6 +136,102 @@ def preserve_deadlines(notes, segments):
                 item["line_ids"] = list(dict.fromkeys(item["line_ids"] + ids))
 
 
+NEGATION = re.compile(r"\b(?:no|not|never|without|cannot|\w+n['’]t)\b", re.I)
+QUANTITY = re.compile(
+    r"(?:[$€£₹]\s*)?\d+(?:[.,:/-]\d+)*(?:\s*(?:%|(?:kg|g|mg|lbs?|km|m|cm|mm|ml|l|"
+    r"hours?|hrs?|minutes?|mins?|days?|weeks?|months?|years?|am|pm|usd|inr|"
+    r"dollars?|rupees?|thousand|million|billion|lakhs?|crores?|k|gb|mb)\b))?", re.I)
+DATE_WORD = re.compile(
+    rf"\b(?:{WEEKDAY.pattern}|today|tomorrow|yesterday|January|February|March|April|"
+    r"May|June|July|August|September|October|November|December)\b", re.I)
+COMMON = set("a an and are as at be by for from in is it of on or the to was we will with".split())
+SUMMARY_TERMS = set(("decision action schedule project review update meeting team deadline "
+                     "budget discussed approved send follow").split())
+
+
+def _words(text):
+    return re.findall(r"\w+", text.casefold())
+
+
+def _quantities(text):
+    return {re.sub(r"\s+", "", match.casefold()) for match in QUANTITY.findall(text)}
+
+
+def _review_reason(group, item, lines, fixes):
+    """Conservative checks against cited speech only. Keep doubtful items for review."""
+    source = " ".join(line["text"] for line in lines)
+    text = item["text"]
+    claim = " ".join(filter(None, (item.get("title"), text, item.get("deadline"), item.get("when"))))
+    words = set(_words(source))
+    speakers = {line.get("speaker") for line in lines if line.get("speaker")}
+    owner = item.get("owner")
+    if owner:
+        if len(speakers) > 1 or speakers.intersection({"Mixed / unclear", "Unclear"}):
+            return "The cited speech has mixed or unclear speakers. Check the owner."
+        if owner in speakers:
+            if not re.search(r"\bI(?:['’]ll| will| can| shall| am)\b", source, re.I):
+                return "Check whether the speaker made this commitment."
+        elif not _contains(source, owner):
+            return "The cited speech does not identify this owner."
+        elif re.search(r"\b(?:to|for|with)\s+" + re.escape(owner) + r"\b", source, re.I):
+            return "Check whether the named owner is actually the recipient."
+    if (group != "questions" and source.rstrip().endswith("?")
+            and not text.rstrip().endswith("?")):
+        return "The cited speech ends in a question. Check whether a decision was made."
+    for field in ("deadline", "when"):
+        if item.get(field) and not _contains(source, item[field]):
+            return "Check the date or time against the cited speech."
+    if _quantities(claim) - _quantities(source):
+        return "Check the amount, unit or time against the cited speech."
+    if any(day.casefold() not in words for day in DATE_WORD.findall(claim)):
+        return "Check the date against the cited speech."
+    if bool(NEGATION.search(text)) != bool(NEGATION.search(source)):
+        return "Check whether the cited speech negates this claim."
+    if any(fix["line_id"] in item["line_ids"] and
+           any(_contains(claim, fix[key]) for key in ("original", "suggestion")) for fix in fixes):
+        return "This claim depends on a suggested transcript correction."
+    known = words | COMMON | SUMMARY_TERMS
+    for word in re.findall(r"\b[^\W\d_]+\b", claim):
+        if (word.istitle() or word.isupper()) and word.casefold() not in known:
+            return "Check the name or term against the cited speech."
+    content = set(_words(text)) - COMMON
+    if not content or len(content & words) * 2 < len(content):
+        return "The claim has little wording in common with the cited speech."
+    return None
+
+
+def _contains(source, phrase):
+    tokens = _words(phrase)
+    return bool(tokens) and f" {' '.join(tokens)} " in f" {' '.join(_words(source))} "
+
+
+def _checked_notes(raw, schema, segments, indexed):
+    notes = {}
+    for name in schema["required"]:
+        if name == "corrections":
+            continue
+        notes[name] = [item for item in raw[name] if isinstance(item.get("line_ids"), list)
+                       and item["line_ids"] and all(type(i) is int and i in indexed
+                                                   for i in item["line_ids"])]
+    fixes = notes["corrections"] = []
+    for fix in raw["corrections"]:
+        line_id = fix["line_id"]
+        if (type(line_id) is int and line_id in indexed
+                and all(fix[key].strip() for key in ("original", "suggestion", "reason"))
+                and fix["original"] in indexed[line_id]["text"]
+                and fix["original"].strip() != fix["suggestion"].strip()):
+            fixes.append(dict(fix, uncertain=True))
+    preserve_deadlines(notes, segments)
+    for name, items in notes.items():
+        if name == "corrections":
+            continue
+        for item in items:
+            reason = _review_reason(name, item, [indexed[i] for i in item["line_ids"]], fixes)
+            if reason:
+                item.update(uncertain=True, reason=reason)
+    return notes
+
+
 def propose_notes(data):
     segments = data.get("segments") if isinstance(data, dict) else None
     if not isinstance(segments, list) or not 1 <= len(segments) <= 400:
@@ -142,9 +240,10 @@ def propose_notes(data):
     for line in segments:
         if (not isinstance(line, dict) or type(line.get("id")) is not int
                 or not isinstance(line.get("text"), str) or not 0 < len(line["text"]) <= 4000
+                or not isinstance(line.get("speaker", ""), (str, type(None)))
                 or line["id"] in indexed):
             raise ValueError("The transcript contains an invalid line.")
-        indexed[line["id"]] = line["text"]
+        indexed[line["id"]] = {key: line[key] for key in ("id", "text", "speaker") if key in line}
     questions = data.get("questions") is True
     schema = SCHEMA
     instructions = INSTRUCTIONS
@@ -159,7 +258,7 @@ def propose_notes(data):
         "messages": [
             {"role": "system", "content": instructions},
             {"role": "user", "content": json.dumps(
-                [{"id": line_id, "text": text} for line_id, text in indexed.items()],
+                list(indexed.values()),
                 ensure_ascii=False,
             )},
         ],
@@ -169,14 +268,7 @@ def propose_notes(data):
         if not result.get("done") or result.get("done_reason") != "stop":
             raise ValueError("incomplete result")
         notes = json.loads(result["message"]["content"])
-        for name in schema["required"]:
-            if name == "corrections":
-                continue
-            notes[name] = [x for x in notes[name] if x["line_ids"]
-                           and all(line in indexed for line in x["line_ids"])]
-        notes["corrections"] = [x for x in notes["corrections"]
-                                if x["line_id"] in indexed and x["original"]
-                                and x["original"] in indexed[x["line_id"]]]
+        return _checked_notes(notes, schema, segments, indexed)
     except HTTPError as exc:
         if exc.code == 404:
             raise RuntimeError("Qwen3 4B is missing. Run ollama pull qwen3:4b.") from exc
@@ -185,5 +277,3 @@ def propose_notes(data):
         raise RuntimeError("Ollama is unavailable. Start Ollama and retry.") from exc
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise RuntimeError("Qwen3 returned incomplete notes. Try a shorter recording.") from exc
-    preserve_deadlines(notes, segments)
-    return notes

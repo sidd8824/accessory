@@ -57,3 +57,78 @@ class RecordingTests(unittest.TestCase):
             schema = send.call_args.args[2]["format"]
             self.assertEqual("questions" in schema["required"], enabled)
             self.assertEqual(result.get("questions", []), questions[:1] if enabled else [])
+
+    def extract(self, segments, **groups):
+        proposed = dict(notes=[], actions=[], schedule=[], corrections=[])
+        proposed.update(groups)
+        response = {"done": True, "done_reason": "stop",
+                    "message": {"content": json.dumps(proposed)}}
+        with patch("recording._ollama_json", return_value=response):
+            return propose_notes({"segments": segments, "questions": "questions" in groups})
+
+    def test_review_checks_only_cited_speech(self):
+        segments = [{"id": 1, "text": "Asha will not ship 12 kg on Friday."},
+                    {"id": 2, "text": "Ravi will ship 15 lb on Monday."}]
+        original = segments[0]["text"]
+        claims = [original, original.replace("12", "15"), original.replace("kg", "lb"),
+                  original.replace("not ", ""), original.replace("Asha", "Ravi"),
+                  original.replace("Friday", "Monday")]
+        notes = [{"title": "Schedule", "text": text, "line_ids": [1]} for text in claims]
+        result = self.extract(segments, notes=notes)["notes"]
+        self.assertEqual(result[0], notes[0])
+        self.assertEqual(len(result), len(notes))
+        for item, reason in zip(result[1:], ("amount", "unit", "negate", "name", "date")):
+            with self.subTest(item=item):
+                self.assertIs(item["uncertain"], True)
+                self.assertIn(reason, item["reason"])
+
+    def test_review_actions_after_extending_deadlines(self):
+        segments = [{"id": 1, "text": "I'll send the report Friday", "end_ms": 1000,
+                     "speaker": "Speaker 1"},
+                    {"id": 2, "text": "at 3 pm.", "start_ms": 1100, "speaker": "Speaker 1"}]
+        action = {"text": "Send the report", "owner": "Speaker 1", "deadline": "Friday",
+                  "line_ids": [1]}
+        result = self.extract(segments, actions=[action, dict(action, owner="Asha"),
+                                                 dict(action, deadline="Friday at 4 pm")])
+        good, owner, time = result["actions"]
+        self.assertEqual(good, dict(action, deadline="Friday at 3 pm", line_ids=[1, 2]))
+        self.assertIn("owner", owner["reason"])
+        self.assertIn("time", time["reason"])
+        segments[0]["speaker"] = "Mixed / unclear"
+        item = self.extract(segments, actions=[action])["actions"][0]
+        self.assertTrue(item["uncertain"])
+        self.assertIn("speaker", item["reason"])
+
+    def test_suggestions_are_unconfirmed_and_cannot_ground_notes(self):
+        segments = [{"id": 1, "text": "Open the mail app."}]
+        fix = {"line_id": 1, "original": "mail", "suggestion": "map", "reason": "Directions"}
+        fixes = [fix, dict(fix, suggestion=" "), dict(fix, suggestion="mail"),
+                 dict(fix, line_id=True), dict(fix, reason="")]
+        notes = [{"title": "Action", "text": f"Open the {word} app.", "line_ids": [1]}
+                 for word in ("mail", "map")]
+        result = self.extract(segments, notes=notes, corrections=fixes)
+        self.assertEqual(result["corrections"], [dict(fix, uncertain=True)])
+        for item in result["notes"]:
+            self.assertTrue(item["uncertain"])
+            self.assertIn("correction", item["reason"])
+
+    def test_schedule_questions_and_unrelated_claims_are_reviewed(self):
+        segments = [{"id": 1, "text": "Is the review on Friday?"}]
+        item = {"text": "Review", "line_ids": [1]}
+        result = self.extract(segments, schedule=[dict(item, when="Monday")],
+                              questions=[dict(item, text="Is the review at 4 pm?")],
+                              notes=[dict(item, title="Project", text="new contract signed"),
+                                     dict(item, line_ids=[True]), dict(item, line_ids=[1.0])])
+        for group in ("schedule", "questions", "notes"):
+            self.assertEqual(len(result[group]), 1)
+            self.assertTrue(result[group][0]["uncertain"])
+            self.assertTrue(result[group][0]["reason"])
+
+    def test_recipient_and_question_are_not_confirmed_commitments(self):
+        segments = [{"id": 1, "text": "Send the report to Ravi."},
+                    {"id": 2, "text": "Send the report?"}]
+        action = {"text": "Send the report", "owner": "Ravi", "deadline": None, "line_ids": [1]}
+        recipient, question = self.extract(segments, actions=[
+            action, dict(action, owner=None, line_ids=[2])])["actions"]
+        self.assertIn("recipient", recipient["reason"])
+        self.assertIn("question", question["reason"])
