@@ -7,7 +7,7 @@ from recording import propose_notes, transcribe
 
 class RecordingTests(unittest.TestCase):
     def test_non_wav_recording_is_rejected_before_running_whisper(self):
-        with patch("recording.subprocess.run") as run:
+        with patch("speech.subprocess.run") as run:
             with self.assertRaisesRegex(ValueError, "could not be read"):
                 transcribe(b"invalid audio")
         run.assert_not_called()

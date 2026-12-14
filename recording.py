@@ -1,16 +1,11 @@
 """Local Whisper transcription and Ollama note proposals."""
 
-import io
 import json
-import logging
-import os
-import subprocess
-import wave
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+from speech import analyze, models
 
 MAX_AUDIO_BYTES = 16_000 * 2 * 300 + 4096
 MAX_JSON_BYTES = 250_000
@@ -35,66 +30,19 @@ def _ollama_json(path, timeout, body=None):
     return json.loads(raw)
 
 
-def whisper_paths():
-    cache = Path.home() / ".cache/wingman"
-    return (
-        Path(os.environ.get("WINGMAN_WHISPER_CLI", cache / "whisper.cpp/build/bin/whisper-cli")),
-        Path(os.environ.get("WINGMAN_WHISPER_MODEL", cache / "ggml-base.bin")),
-    )
-
-
 def recording_status():
-    cli, model = whisper_paths()
+    installed_models = models()
     try:
         installed = _ollama_json("/api/tags", 2).get("models", [])
         notes = any(item.get("name") == MODEL for item in installed)
     except (OSError, HTTPException, ValueError, AttributeError, TypeError):
         notes = False
-    return {"whisper": cli.is_file() and os.access(cli, os.X_OK) and model.is_file(),
-            "notes": notes}
+    return {"whisper": bool(installed_models), "notes": notes,
+            "models": {name: path.stem for name, path in installed_models.items()}}
 
 
 def transcribe(audio):
-    try:
-        with wave.open(io.BytesIO(audio), "rb") as source:
-            if (source.getnchannels(), source.getsampwidth(), source.getframerate()) != (1, 2, 16000):
-                raise ValueError("Use mono, 16-bit, 16 kHz audio.")
-            if not 0 < source.getnframes() <= 16000 * 300:
-                raise ValueError("Record between one audio frame and five minutes.")
-            if len(source.readframes(source.getnframes())) != source.getnframes() * 2:
-                raise ValueError("The recording is incomplete.")
-    except (EOFError, wave.Error) as exc:
-        raise ValueError("The recording could not be read.") from exc
-    cli, model = whisper_paths()
-    if not (cli.is_file() and os.access(cli, os.X_OK) and model.is_file()):
-        raise RuntimeError("Local Whisper is unavailable. Check its binary and model paths.")
-    with TemporaryDirectory(prefix="wingman-recording-") as folder:
-        audio_path = Path(folder) / "recording.wav"
-        output = audio_path.with_suffix("")
-        audio_path.write_bytes(audio)
-        command = [str(cli), "-m", str(model), "-f", str(audio_path), "-l", "auto",
-                   "-oj", "-of", str(output)]
-        output_json = output.with_suffix(".json")
-        for engine, extra in (("default", []), ("CPU", ["-ng"])):
-            output_json.unlink(missing_ok=True)
-            try:
-                subprocess.run(command + extra, check=True, capture_output=True, timeout=85)
-                raw = json.loads(output_json.read_text(encoding="utf-8"))
-                if not isinstance(raw.get("transcription"), list):
-                    raise ValueError("Missing transcription.")
-                break
-            except (OSError, subprocess.SubprocessError, ValueError, AttributeError) as exc:
-                logging.getLogger(__name__).warning(
-                    "Whisper %s attempt failed: %s (exit status: %s)",
-                    engine, type(exc).__name__, getattr(exc, "returncode", None),
-                )
-                if engine == "CPU":
-                    raise RuntimeError("Whisper couldn’t transcribe this recording. Retry the saved audio.") from exc
-    return [
-        {"id": index, "start_ms": segment["offsets"]["from"],
-         "end_ms": segment["offsets"]["to"], "text": segment["text"].strip()}
-        for index, segment in enumerate(raw["transcription"], 1) if segment["text"].strip()
-    ]
+    return analyze(audio)["segments"]
 
 
 def object_schema(**fields):
