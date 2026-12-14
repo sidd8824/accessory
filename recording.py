@@ -5,7 +5,7 @@ from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-from speech import analyze, models
+from speech import analyze, models, speaker_paths
 
 MAX_AUDIO_BYTES = 16_000 * 2 * 300 + 4096
 MAX_JSON_BYTES = 250_000
@@ -37,7 +37,7 @@ def recording_status():
         notes = any(item.get("name") == MODEL for item in installed)
     except (OSError, HTTPException, ValueError, AttributeError, TypeError):
         notes = False
-    return {"whisper": bool(installed_models), "notes": notes,
+    return {"whisper": bool(installed_models), "notes": notes, "speakers": bool(speaker_paths()),
             "models": {name: path.stem for name, path in installed_models.items()}}
 
 

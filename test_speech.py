@@ -26,7 +26,7 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual(list(speech.windows(pcm, False)), [(0,len(pcm))])
 
     def test_language_and_model_allowlist(self):
-        for option in ({"language": "--help"}, {"model": "/tmp/model"}):
+        for option in ({"language": "--help"}, {"model": "/tmp/model"}, {"preview": True, "speakers": True}):
             with self.assertRaises(ValueError):
                 speech.analyze(wav(), **option)
 
@@ -55,6 +55,12 @@ class SpeechTests(unittest.TestCase):
         self.assertGreater(recognize.call_args_list[-1].args[3], 0)
         self.assertFalse(recognize.call_args.args[0].exists())
         self.assertEqual(len(result["notices"]), 1)
+
+    def test_overlap_abstains(self):
+        turns = [(0,1200,"Speaker 1"),(800,2000,"Speaker 2")]
+        self.assertEqual(speech.identify(turns,0,700), "Speaker 1")
+        self.assertEqual(speech.identify(turns,0,2000), "Mixed / unclear")
+        self.assertEqual(speech.identify(turns,2200,3000), "Unclear")
 
     def test_score_and_time_offsets(self):
         data = {"result":{"language":"hi"}, "transcription":[

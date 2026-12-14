@@ -32,6 +32,15 @@ def models():
     return {name: path for name, path in choices.items() if path.is_file()}
 
 
+def speaker_paths():
+    folder = Path(os.environ.get("WINGMAN_SPEAKER_DIR", CACHE / "ami-test"))
+    cli = next(folder.glob("sherpa-onnx-*/bin/sherpa-onnx-offline-speaker-diarization"), None)
+    segmentation = folder / "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"
+    embedding = folder / "embed.onnx"
+    if cli and os.access(cli, os.X_OK) and segmentation.is_file() and embedding.is_file():
+        return cli, segmentation, embedding
+
+
 def samples(audio):
     try:
         with wave.open(io.BytesIO(audio), "rb") as source:
@@ -121,13 +130,40 @@ def recognize(path, model, language, offset, duration, deadline, preview=False):
     raise RuntimeError("Local Whisper failed. Try a shorter clip or a different model.")
 
 
-def analyze(audio, model="default", language="auto", preview=False):
+def identify(turns, start, end):
+    # Avoid assigning a whole sentence to one person when it straddles turns.
+    cover = {}
+    for left, right, speaker in turns:
+        overlap = max(0, min(right, end) - max(left, start))
+        if overlap:
+            cover[speaker] = cover.get(speaker, 0) + overlap
+    if not cover or end <= start:
+        return "Unclear"
+    best = max(cover, key=cover.get)
+    if cover[best] < (end-start)*0.75 or sum(cover.values())-cover[best] > (end-start)*0.1:
+        return "Mixed / unclear"
+    return best
+
+
+def diarize(path):
+    paths = speaker_paths()
+    if not paths:
+        raise RuntimeError("Speaker models are unavailable.")
+    cli, segmentation, embedding = paths
+    result = subprocess.run([str(cli), "--segmentation.pyannote-model="+str(segmentation),
+                             "--embedding.model="+str(embedding), str(path)],
+                            capture_output=True, check=True, timeout=100)
+    turns = re.findall(rb"([0-9.]+) -- ([0-9.]+) speaker_(\d+)", result.stdout)
+    return [(round(float(a)*1000), round(float(b)*1000), f"Speaker {int(s)+1}") for a,b,s in turns]
+
+
+def analyze(audio, model="default", language="auto", speakers=False, preview=False):
     started = time.monotonic()
     pcm = samples(audio)
     if language not in LANGUAGES or model not in ("default", "base", "small"):
         raise ValueError("Unsupported model or language.")
-    if preview and len(pcm) > RATE*12:
-        raise ValueError("Live previews accept up to 12 seconds.")
+    if preview and (speakers or len(pcm) > RATE*12):
+        raise ValueError("Live previews accept up to 12 seconds without speaker analysis.")
     choices = models()
     if model not in choices:
         raise RuntimeError("Selected Whisper model is unavailable.")
@@ -158,6 +194,16 @@ def analyze(audio, model="default", language="auto", preview=False):
                     except RuntimeError:
                         notices.append("Alternate model unavailable. Review flagged speech.")
             segments.extend(lines)
+        if speakers and segments:
+            path.write_bytes(audio)
+            try:
+                turns = diarize(path)
+                if not turns:
+                    raise RuntimeError()
+                for line in segments:
+                    line["speaker"] = identify(turns, line["start_ms"], line["end_ms"])
+            except (RuntimeError, OSError, subprocess.SubprocessError, ValueError):
+                notices.append("Could not separate speakers. Transcript is still available.")
     for i, line in enumerate(segments, 1):
         line["id"] = i
     return {"segments": segments, "notices": notices, "model": choices[model].stem,
