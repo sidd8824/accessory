@@ -1,0 +1,35 @@
+# Speech pilot · Phase 1A
+
+Open http://127.0.0.1:8000/ after starting `python3 serve_web.py`. In **Settings → Recording**, choose a language, optional local model and preview settings. Choices for the new speech controls reset on reload. Record with consent or import a clip of up to five minutes. There is no automatic owner enrollment.
+
+- **Detect automatically** runs one transcription. **Mixed languages** cuts at low-energy points in 8–16 second windows and detects a language per window. A flagged window may be retried with the other installed model. A fixed language can help monolingual recordings. Short windows can split words and a language change inside one window can still be missed.
+- **Live caption preview** processes the latest eight seconds about every three seconds through the local server. It skips ticks while busy, drops stale results on pause or stop and transcribes the entire recording again on stop. These previews are provisional and do not create notes or execute commands.
+- **Estimate speakers** runs an optional local diarizer after capture. Anonymous labels refer only to this recording. A segment needs at least 75% coverage by one speaker and no more than 10% by others for a single label. Multi-speaker segments are often ambiguous. Estimates are for review only and cannot identify the owner or authorize actions.
+- **Review temporary transcript** lets you play the audio, edit lines, remove unwanted content and proceed to notes. Review also opens for flagged local speech or speaker estimation. Local warnings use phrase repetition, possible script mismatches, malformed characters and low decoder scores. A clean result is not proof of accuracy. Discarding the review drops both transcript and audio. The note itself can contain verbatim excerpts.
+- If Qwen is offline when the page loads, local Whisper still works and the browser extracts highlights. If Qwen fails during processing, retry or use highlights from the reviewed text. Browser-only deployments use Whisper Base and support language hints and transcript review. The local live preview, alternate models and speaker estimation are unavailable on Vercel.
+
+## Model discovery
+
+Use a whisper.cpp build with `whisper-cli -ojf`. Set `WINGMAN_WHISPER_CLI` and `WINGMAN_WHISPER_MODEL` or use the default paths in [speech.py](../speech.py). Put multilingual `ggml-base.bin` and/or `ggml-small.bin` in `~/.cache/wingman/` for model selection. Model files are not committed. The language selector lists a subset of languages. Automatic detection uses the chosen model's vocabulary.
+
+For experimental speaker estimates, set `WINGMAN_SPEAKER_DIR` to a directory containing `sherpa-onnx-*/bin/sherpa-onnx-offline-speaker-diarization`, `sherpa-onnx-pyannote-segmentation-3-0/model.onnx` and a compatible `embed.onnx`. The local pilot falls back to the existing `~/.cache/wingman/ami-test` directory. Review model licenses before redistribution.
+
+## Repeatable checks
+
+Use a mono 16-bit PCM WAV at 16 kHz. A reference must be a human transcript of the same clip. Omit it to measure runtime without scoring accuracy.
+
+```sh
+python3 speech_benchmark.py clip.wav --language auto --language mixed --reference reference.txt
+python3 -m unittest discover
+# With the local server, Chrome and the Playwright dependency from the README
+NODE_PATH="$CHECK_DIR/node_modules" node tests/speech.cjs clip.wav
+```
+
+The benchmark prints aggregate metrics and retry notices without transcript text. It compares each distinct installed model. Mixed mode includes alternate-model retries, so its measurements describe a pipeline. Word scoring normalizes case and punctuation, preserves script, and uses whitespace boundaries. Use language-specific evaluation for text without spaces. Human checking is still needed for names, financial values and dates.
+
+## Initial observations on this Mac
+
+- A 35.7-second Hindi–English clip exposed script and repetition problems in single-pass decoding. Mixed mode identified both languages, retried one section and recovered several English details. The Hindi opening, some technical names and day of week still needed review. A local Base-first run took about 2.4 seconds, and a Small-first run took about 3.9 seconds. These are individual runs, not accuracy rankings.
+- A multi-speaker AMI excerpt produced both single-speaker and uncertain labels. No speaker error rate has been established.
+- A synthetic planning clip exposed a deadline split across Whisper segments. The final browser run with local Whisper and Qwen kept Thursday at 2pm, Friday at 4pm and the 90,000 rupee budget with 5% discount. A targeted check only extends a bare English weekday with a uniquely supported adjacent time. Broader date and unit validation remains open.
+- Browser tests use an isolated Chrome profile and a WAV-backed microphone. They do not test real microphone hardware, ambient noise, owner identity or physical phones.
