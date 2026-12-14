@@ -61,29 +61,53 @@ window.SpeechPilot = (() => {
         channelCountMode: "explicit",
       });
       source.connect(processor).connect(ctx.destination);
-      let count = 0;
+      let count = 0,
+        quiet = 0,
+        spoken = false,
+        serial = 0;
       processor.port.onmessage = async (e) => {
         if (session !== active || active.paused) return;
+        // Each worklet frame is 250 ms. Three quiet frames are a tentative
+        // boundary. Discard a pending final if speech resumes during inference.
+        const rms = Math.sqrt(e.data.reduce((sum, n) => sum + n * n, 0) / e.data.length);
+        if (rms > 0.006) {
+          if (!spoken) {
+            window.WingLive?.clear();
+            active.frames = [];
+            serial++;
+          }
+          spoken = true;
+          quiet = 0;
+        } else if (spoken) quiet++;
+        if (!spoken) return;
         active.frames.push(e.data);
         if (active.frames.length > 32) active.frames.shift();
-        if (++count % 12 || active.busy) return;
+        const final = quiet >= 3;
+        if (active.busy || (!final && ++count < 10)) return;
         const pcm = new Float32Array(active.frames.length * 4000);
         active.frames.forEach((f, i) => pcm.set(f, i * 4000));
-        if (!pcm.some((v) => Math.abs(v) > 0.002)) return;
-        const epoch = active.epoch;
+        const epoch = active.epoch,
+          turn = serial;
+        if (final) spoken = false;
+        count = 0;
         active.busy = true;
         try {
           const { segments } = await run(pcm, opts, true);
-          if (session === active && active.epoch === epoch)
-            label.textContent =
-              "Preview · " +
-              (segments
-                .filter((s) => !s.warnings.length)
-                .map((s) => s.text)
-                .join(" ")
-                .slice(-150) || "Listening…");
+          if (session !== active || active.epoch !== epoch || turn !== serial) return;
+          const clean = segments.every((s) => !s.warnings.length);
+          const text = segments
+            .filter((s) => !s.warnings.length)
+            .map((s) => s.text)
+            .join(" ")
+            .trim();
+          label.textContent = "Preview · " + (text.slice(-150) || "Listening…");
+          if (clean && text && !WM.prefs().private) window.WingLive?.update(text, final);
+          else window.WingLive?.clear();
         } catch {
-          if (session === active) label.textContent = "Preview unavailable. Recording continues.";
+          if (session === active && active.epoch === epoch) {
+            window.WingLive?.clear();
+            label.textContent = "Preview unavailable. Recording continues.";
+          }
         } finally {
           active.busy = false;
         }
@@ -94,12 +118,14 @@ window.SpeechPilot = (() => {
   }
   function pause(value) {
     if (!session) return;
+    window.WingLive?.clear();
     session.paused = value;
     session.frames = [];
     session.epoch++;
     by("live-words").textContent = value ? "Preview paused" : "Preview · Listening…";
   }
   function stop() {
+    window.WingLive?.clear();
     session?.context?.close().catch(() => {});
     session = null;
     by("live-words").hidden = true;

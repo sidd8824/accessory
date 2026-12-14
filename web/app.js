@@ -403,7 +403,7 @@ function sample() {
 }
 function followUp(entry) {
   const excerpts = entry.items
-    .filter((i) => !["Commands", "Suggested transcript fixes", "Questions"].includes(i.kind))
+    .filter((i) => !i.uncertain && !["Commands", "Suggested transcript fixes", "Questions"].includes(i.kind))
     .map((i) => [i.text, i.detail].filter(Boolean).join(" · "))
     .join("\n");
   WM.form(
@@ -463,12 +463,25 @@ function editNote(entry, item) {
       `<label>Section<select name="kind">${[...new Set([...types, kind])].map((k) => `<option ${k === kind ? "selected" : ""}>${esc(k)}</option>`).join("")}</select></label>
  <label>Content<textarea name="text" required maxlength="8000" placeholder="What would you like to remember?">${esc(item?.text)}</textarea></label>
  <label>Details<input name="detail" value="${esc(item?.detail)}" placeholder="Owner, deadline or answer"></label>`,
-    entry ? "Save changes" : WM.prefs().private ? "Preview" : "Create note",
+    item?.uncertain
+      ? "Confirm reviewed item"
+      : entry
+        ? "Save changes"
+        : WM.prefs().private
+          ? "Preview"
+          : "Create note",
     (d) =>
       run(() => {
         if (!d.text.trim() || (!entry && !d.title.trim())) return WM.toast("Enter a title and note.");
         WM.close();
-        const next = { ...item, kind: d.kind, text: d.text.trim(), detail: d.detail.trim() };
+        const next = {
+          ...item,
+          uncertain: false,
+          reason: undefined,
+          kind: d.kind,
+          text: d.text.trim(),
+          detail: d.detail.trim(),
+        };
         if (entry)
           changeNote(entry, item ? entry.items.map((i) => (i === item ? next : i)) : [...entry.items, next]);
         else saveNote(d.title.trim(), [next]);
@@ -508,6 +521,8 @@ function renderSaved(expand) {
     group.open = open.has(entry.id) || expand === entry.id;
     const banner = make("summary", "", "note-banner");
     banner.innerHTML = `<span class="setting-icon">${icon(entry.engine === "Manual" ? "file-text" : entry.engine === "Sample" ? "flask-conical" : "audio-lines")}</span><div class="grow"><small>${esc([date, entry.engine].filter(Boolean).join(" · "))}</small><h3>${esc(entry.title)}</h3><small>${kinds.map((k) => esc(k) + " (" + entry.items.filter((i) => i.kind === k).length + ")").join(" · ")}</small></div>${icon("chevron-down")}`;
+    const uncertain = entry.items.filter((i) => i.uncertain).length;
+    if (uncertain) banner.querySelector(".grow").append(make("small", uncertain + " to review"));
     group.append(banner);
     const tools = make("div", "", "note-tools row");
     uiButton(tools, "volume-2", "Read aloud", () => {
@@ -539,10 +554,13 @@ function renderSaved(expand) {
         body.append(make("p", item.text));
         if (item.detail) body.append(make("small", item.detail));
         if (item.source) body.append(make("small", item.source));
-        if (["Action items", "Schedule"].includes(kind))
+        if (item.uncertain) {
+          body.append(make("small", "Review needed · " + (item.reason || "Check the original wording.")));
+          uiButton(body, "scan-eye", "Review item", () => editNote(entry, item));
+        } else if (["Action items", "Schedule"].includes(kind))
           uiButton(body, "bell-plus", "Remind me", () => Planner.create(item.text, undefined, entry.id));
         if (kind === "Questions") uiButton(body, "sparkles", "Ask Wingman", () => Assistant.ask(item.text));
-        if (kind === "Commands")
+        if (!item.uncertain && kind === "Commands")
           uiButton(body, "arrow-up-right", "Try command", () => Assistant.ask(item.text));
         card.append(body);
         uiButton(card, "pencil", "Edit item", () => editNote(entry, item), true);
@@ -691,6 +709,7 @@ function structured(result, segments) {
       items.push({
         kind,
         title: item.title,
+        ...(item.uncertain ? { uncertain: true, reason: item.reason } : {}),
         text: key === "corrections" ? `“${item.original}” → “${item.suggestion}”` : item.text,
         detail:
           key === "corrections"
