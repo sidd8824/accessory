@@ -72,7 +72,7 @@ window.SpeechPilot = (() => {
         const rms = Math.sqrt(e.data.reduce((sum, n) => sum + n * n, 0) / e.data.length);
         if (rms > 0.006) {
           if (!spoken) {
-            window.WingLive?.clear();
+            window.WingLive?.update("", false);
             active.frames = [];
             serial++;
           }
