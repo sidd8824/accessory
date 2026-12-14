@@ -1,5 +1,6 @@
 """Stateless note assistant. Dates use the host's local calendar, like the recorder."""
 
+from agent_compare import comparison_subject, compare
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
@@ -230,6 +231,23 @@ def answer(payload):
     context = payload.get("context", [])
     if not isinstance(context, list) or not all(isinstance(k, str) for k in context):
         return result("blocked", "Please select the source again.")
+    subject = comparison_subject(q) if skill == "recall" else None
+    if subject is not None:
+        skill = "comparison"
+        relevant = [r for r in rows if _matches(r, _terms(subject))]
+        if context and _REFERENCE.search(q):
+            if not set(context) <= {r.id for r in rows}:
+                return result("blocked", "A previous source changed. Choose your sources again.")
+            relevant = [r for r in relevant if r.id in context]
+        # Avoid combining unrelated projects merely because both mention money.
+        if not _terms(subject) and len({r.title.split(" · ")[0] for r in relevant}) > 1:
+            return result("clarify", "Which project or single note should I compare?")
+        comparison = compare(relevant)
+        if not comparison:
+            return result("clarify", "I need one clear quote and one budget in the same currency and billing period. Check for conflicting values or select one note.")
+        checks.extend(["Matched one quote and one budget", "Same currency and interval", "Calculated quote minus budget"])
+        text, used = comparison
+        return result("done", text, used)
     terms = _terms(q)
     ordinal = re.search(r"\b(first|second|third|fourth|fifth) (?:one|note|source)\b", q)
     if ordinal:
