@@ -674,7 +674,9 @@ async function processAudio() {
       if (!pcm.some((v) => Math.abs(v) > 0.002)) throw new Error("No sound detected. Check your microphone.");
       let report;
       if (opts.model) {
-        $("status").textContent = "Transcribing locally…";
+        $("status").textContent = opts.speakers
+          ? "Transcribing and estimating speakers…"
+          : "Transcribing locally…";
         report = await SpeechPilot.run(pcm, opts);
       } else {
         $("status").textContent = "Preparing Whisper · First use downloads the model…";
@@ -685,6 +687,11 @@ async function processAudio() {
         };
       }
       if (!report.segments.length) throw new Error("Whisper didn’t detect speech.");
+      if (opts.review || opts.speakers || report.segments.some((s) => s.warnings.length)) {
+        const revised = await SpeechPilot.review(report, blob);
+        if (!revised) return reset();
+        report.segments = revised;
+      }
       pending.report = report;
     }
     const { segments, model } = pending.report;

@@ -150,13 +150,33 @@
       >
       <div id="local-speech" hidden>
         <label>Speech model<select id="speech-model"></select></label>
+        <label class="check" id="speaker-option"
+          ><input id="speech-speakers" type="checkbox" />Estimate speakers after recording</label
+        >
       </div>
+      <label class="check"
+        ><input type="checkbox" id="speech-review" />Review temporary transcript before notes</label
+      >
       <label class="check"><input type="checkbox" id="questions" />Save questions in notes</label>
       <p id="model-status" class="subtle"></p>
       <p class="subtle">
         Record with everyone’s permission. Capture stops at 4:55. Imports can be up to five minutes and 75 MB.
         Audio and full transcripts are temporary. Notes may include spoken excerpts.
       </p>
+    </dialog>
+    <dialog id="speech-sheet" aria-labelledby="speech-title">
+      <h2 id="speech-title">Review speech</h2>
+      <p id="speech-info" class="subtle"></p>
+      <p>
+        Check names, numbers and language switches. Edit or clear a line to exclude it. The transcript is
+        temporary. Closing discards this recording.
+      </p>
+      <audio id="speech-playback" controls preload="metadata" style="width:100%"></audio>
+      <div id="speech-lines"></div>
+      <div class="row">
+        <button id="speech-cancel" class="btn">Discard</button
+        ><button class="btn primary" id="speech-accept">Create notes</button>
+      </div>
     </dialog>
     <div id="toasts" role="status" aria-live="polite"></div>
   </body>

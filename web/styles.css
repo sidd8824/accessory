@@ -1124,3 +1124,29 @@ main > section {
     scroll-padding-bottom: calc(var(--tabs) + 14px);
   }
 }
+#local-speech,
+#speech-lines {
+  display: grid;
+  gap: 14px;
+}
+#speech-sheet {
+  width: min(620px, 94vw);
+}
+#speech-lines span {
+  font-size: 13px;
+  color: var(--accent);
+}
+#speech-lines .speech-warning {
+  color: #ffca85;
+}
+#speech-lines textarea {
+  resize: vertical;
+  min-height: 68px;
+  line-height: 1.5;
+}
+#speech-sheet .row {
+  position: sticky;
+  bottom: 0;
+  padding-block: 12px;
+  background: var(--panel);
+}
