@@ -183,6 +183,7 @@
     const act = (action, label, glyph, primary = false) =>
       button(action, label, glyph, t.id, primary ? "btn primary" : "btn");
     const parts = [];
+    if (t.noteId) return act("openNote", "Open note", "notebook-text");
     if (t.personal) {
       if (t.state === "draft")
         return (
@@ -854,6 +855,7 @@
             .map((note) => ({
               title: note.title,
               text: note.items
+                .filter((item) => !item.uncertain && !/question|command|suggested/i.test(item.kind))
                 .slice(0, 3)
                 .map((item) => item.text)
                 .join(" · "),
@@ -967,6 +969,56 @@
       .replace(/[.!?]+$/, "")
       .trim();
     const t = find(current);
+    const remember = request.match(
+      /^(?:please )?(?:remember that|take a note(?: that)?|save (?:a |this )?note|note that)[: ,]+([\s\S]+)/i,
+    );
+    if (remember) {
+      if (privateMode) return reply(request, "Private mode is on. Leave it to save a note.");
+      const text = remember[1].trim();
+      if (!text) return reply(request, "What should I remember?");
+      const title = text.split(/\s+/).slice(0, 7).join(" ");
+      try {
+        const id = Recorder.saveNote(
+          title,
+          [{ kind: text.endsWith("?") ? "Questions" : "Notes", text }],
+          "Assistant",
+        );
+        return record(
+          start("notes", "Saved note", "Save a note", { noteId: id }),
+          "done",
+          "Note saved. Open the note to review it.",
+        );
+      } catch {
+        return reply(request, "Couldn't save the note. Check browser storage.");
+      }
+    }
+    if (
+      /^(?:show|find|list|what).*\b(?:drafts?|emails?)\b.*\b(?:wingman|wrote|drafted|history|activity)\b/.test(
+        q,
+      )
+    ) {
+      const monday = new Date();
+      monday.setHours(0, 0, 0, 0);
+      monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+      const matches = tasks.filter(
+        (task) =>
+          task.preview &&
+          (task.personal || task.app === "gmail") &&
+          (!q.includes("this week") || task.updated >= +monday),
+      );
+      return reply(
+        request,
+        matches.length
+          ? "Draft history · Includes local drafts and labeled simulations. No delivery is verified."
+          : "No matching drafts in your history.",
+        matches.map((t) => t.id),
+      );
+    }
+    if (
+      WingAgent.active &&
+      /^(?:turn (?:on|off) voice|speak less|speak more|stop speaking|voice (?:on|off)|keep it brief)$/.test(q)
+    )
+      return preference(request, q);
     const rule = WingRules.handle(request);
     if (rule)
       return rule.state === "done"
@@ -1184,7 +1236,11 @@
       `<div class="wa-sheet">
       <p>${
         mic
-          ? "Your browser may send microphone audio to its speech recognition service. Only dictate with consent. Review the text before sending."
+          ? Recorder.agentReady
+            ? "Dictation uses Whisper on your " +
+              Recorder.destination +
+              ". Record with consent. Review the text before sending."
+            : "Your browser may send microphone audio to its speech recognition service. Only dictate with consent. Review the text before sending."
           : "This is a simulation. Voice identity is not verified. If you start listening, your browser may send audio to its speech service. Only speak with consent."
       }</p>
       ${
@@ -1200,7 +1256,72 @@
     );
   }
 
+  // Use the paired recorder for requests. Never submit a transcription automatically.
+  async function whisperRequest() {
+    stop();
+    const bar = $(".wa-listening");
+    const input = $("#wa-question");
+    const session = {
+      abort: () => {
+        clearTimeout(session.timer);
+        session.stream?.getTracks().forEach((track) => track.stop());
+      },
+    };
+    recognition = session;
+    const active = () => recognition === session && input.isConnected && location.hash === "#assistant";
+    const finish = () => {
+      if (session.capture?.state === "recording") session.capture.stop();
+    };
+    const cancel = button("stop", "Cancel", "x", "", "wa-chip");
+    bar.innerHTML = "Waiting for microphone permission… " + cancel;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      session.stream = stream;
+      if (!active()) return session.abort();
+      const capture = (session.capture = new MediaRecorder(stream));
+      const chunks = [];
+      capture.ondataavailable = (e) => {
+        if (e.data.size) chunks.push(e.data);
+      };
+      capture.onerror = () => {
+        if (active()) {
+          stop();
+          WM.toast("Recording failed. Check the microphone.");
+        }
+      };
+      capture.onstop = async () => {
+        session.abort();
+        if (!active()) return;
+        bar.innerHTML = "Transcribing on Mac… " + cancel;
+        try {
+          const text = await Recorder.dictation(new Blob(chunks, { type: capture.mimeType }), active);
+          if (!active()) return;
+          if (!text) return WM.toast("No clear speech detected. Please try again.");
+          input.value = [input.value, text].filter(Boolean).join(" ").slice(0, 3000);
+          input.oninput();
+          input.focus();
+        } catch (e) {
+          if (active()) WM.toast(e.message);
+        } finally {
+          if (active()) stop();
+        }
+      };
+      capture.start();
+      session.timer = setTimeout(finish, 60000);
+      bar.innerHTML =
+        "Listening · 60 s limit " + button("finishMic", "Transcribe", "square", "", "wa-chip") + cancel;
+      session.finish = finish;
+    } catch {
+      session.abort();
+      if (active()) {
+        stop();
+        WM.toast("Microphone unavailable. Allow microphone access or type your request.");
+      }
+    }
+  }
+
   function dictate(task) {
+    if (!task && Recorder.agentReady) return whisperRequest();
     const revision = task?.log.length;
     if (task && (current !== task.id || task.state !== "confirm" || Date.now() - task.updated > 60000))
       return WM.toast("Review this action again before using voice.");
@@ -1309,7 +1430,10 @@
       .trim()
       .slice(0, 3000);
     if (!request) return;
-    if (WingAgent.busy) return WM.toast("Cancel the current lookup first.");
+    if (WingAgent.busy) {
+      if (/^(?:what.s the )?status[?]?$/i.test(request)) return WM.toast("Checking the selected evidence.");
+      return WM.toast("Cancel the current lookup first.");
+    }
     if (location.hash !== "#assistant") {
       WM.close();
       window.addEventListener(
@@ -1356,12 +1480,19 @@
       return;
     }
     const t = find(value);
+    if (action === "finishMic") return recognition?.finish?.();
     if (recognition) stop();
+    if (action === "openNote" && t?.noteId) return WM.openNote(t.noteId);
     if (action === "sources") return sources();
     if (action === "article") return article();
     if (action === "download" && t?.personal) return exportDraft(t);
     if (action === "abortLookup") {
       WingAgent.cancel();
+      record(
+        start("notes", "Lookup cancelled", "Cancel lookup", { personal: true }),
+        "cancelled",
+        "Stopped waiting. Any late answer will be ignored.",
+      );
       return chat();
     }
     if (action === "review") return review(value);
@@ -1480,5 +1611,15 @@
     if (page) queueMicrotask(() => show(page));
   }
 
-  window.Assistant = { show, ask, review, clear, stop, draftNote };
+  function forNote(id) {
+    window.addEventListener(
+      "hashchange",
+      () => {
+        if (location.hash === "#assistant") sources(id);
+      },
+      { once: true },
+    );
+    location.hash = "assistant";
+  }
+  window.Assistant = { forNote, show, ask, review, clear, stop, draftNote };
 })();

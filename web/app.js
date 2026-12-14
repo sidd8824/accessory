@@ -49,6 +49,7 @@ let agentReady = false;
 function setBackend(state) {
   agentReady = state.agent === true;
   SpeechPilot.configure(state);
+  window.Assistant?.stop();
   window.WingAgent?.reset();
   if (location.hash === "#assistant") Assistant.show("assistant");
 }
@@ -70,7 +71,11 @@ async function macFetch(code, path, options) {
       headers: { ...options?.headers, Authorization: "Bearer " + token },
     });
   } catch {
-    throw new Error("Mac unreachable. Check the tunnel and pair again in Settings.");
+    throw new Error(
+      code.startsWith("local-")
+        ? "Mac unreachable. Check local network permission and the latest direct.txt code."
+        : "Mac unreachable. Check the tunnel and pair again in Settings.",
+    );
   }
 }
 async function probeMac(code) {
@@ -536,6 +541,8 @@ function renderSaved(expand) {
       if (window.speechSynthesis?.speaking) window.speechSynthesis.cancel();
       else WM.speak(entry.items.map((i) => [i.text, i.detail].filter(Boolean).join(". ")).join(". "));
     });
+    if (entry.engine !== "Sample" && !WM.prefs().private && agentReady)
+      uiButton(tools, "sparkles", "Ask about this note", () => Assistant.forNote(entry.id));
     uiButton(tools, "mail", "Draft email", () => followUp(entry));
     uiButton(tools, "plus", "Add item", () => editNote(entry));
     uiButton(tools, "pencil", "Rename", () =>
@@ -1009,6 +1016,16 @@ window.Recorder = {
   },
   get destination() {
     return mac && !mac.startsWith("local-") ? "Mac via Cloudflare" : "local Mac";
+  },
+  async dictation(blob, active) {
+    const connection = mac;
+    const pcm = await decode(blob);
+    if (!active() || connection !== mac || !agentReady) return "";
+    const report = await SpeechPilot.run(pcm, { ...SpeechPilot.options(), speakers: false });
+    return report.segments
+      .map((s) => s.text)
+      .join(" ")
+      .trim();
   },
   async agent(data) {
     if (!agentReady) throw new Error("Connect your updated Mac backend first.");

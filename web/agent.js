@@ -126,11 +126,16 @@ window.WingAgent = (() => {
     const found = ref.ids.map((id) => rows.find((r) => r.id === id));
     return found.every(Boolean) && (await digest(found)) === ref.digest;
   }
-  async function run(query, publish, web = false) {
+  async function run(query, onResult, web = false) {
     if (busy) return WM.toast("Finish the current lookup or cancel it first.");
     const version = ++generation;
     busy = true;
     const current = () => version === generation && !WM.prefs().private;
+    function publish(result) {
+      if (!current()) return;
+      busy = false;
+      onResult(result);
+    }
     try {
       if (web) {
         const response = await Recorder.agent({ skill: "wikipedia", query });
@@ -152,7 +157,13 @@ window.WingAgent = (() => {
         context = [];
         throw new Error("A previous source changed. Ask again with the topic or choose a new source.");
       }
-      const response = await Recorder.agent({ query, sources: rows, context: context.map((r) => r.id) });
+      const initial =
+        !context.length && scope !== "all" && /\b(this|that|these|those|it|them)\b/i.test(query);
+      const response = await Recorder.agent({
+        query,
+        sources: rows,
+        context: (initial ? rows : context).map((r) => r.id),
+      });
       if (!current()) return;
       if (JSON.stringify(all()) !== snapshot)
         throw new Error("Sources changed during the lookup. Ask again.");
