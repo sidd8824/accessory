@@ -735,7 +735,9 @@
   }
   function liveMatches(query, partial = false) {
     const records = saved(),
-      notes = wm().notes();
+      notes = wm()
+        .notes()
+        .filter((n) => n.engine !== "Sample");
     const revision = partial || staged ? JSON.stringify([records, notes]) : null;
     const terms = words(query);
     // A full match must include every stable term. Reuse the shortlist only for
@@ -775,7 +777,13 @@
         .match(/[₹$£€]?\d[\d,]*(?:\.\d+)?k?\b/gi);
       if (values?.length !== 1 || /\b(?:million|billion|lakh|crore|thousand)\b/i.test(text + " " + reply))
         return;
-      cue = money + " " + values[0].replace(/,$/, "");
+      const period = text.match(
+        /(?:\/|\bper\s+)(month|year|week|hour|day|mo|yr)\b|\b(?:monthly|annually|weekly|daily|hourly)\b/i,
+      )?.[0];
+      if (/\b(?:per|each)\b|\//i.test(text) && !period) return;
+      if (reply && /[₹$£€]/.test(reply) && reply.match(/[₹$£€]/)[0] !== values[0][0]) return;
+      if (/\b(?:quote|quoted|estimate|offer)\b/i.test(text) && /budget/i.test(question)) return;
+      cue = money + " " + values[0].replace(/,$/, "") + (period ? " " + period : "");
     }
     if (cue.endsWith("…")) return;
     if (reply) {

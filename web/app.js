@@ -446,7 +446,13 @@ function changeNote(entry, items, title = entry.title) {
       throw new Error("This note changed in another tab. Check it again.");
     }
     persist(
-      latest.flatMap((n) => (n.id !== entry.id ? [n] : items.length ? [{ ...entry, items, title }] : [])),
+      latest.flatMap((n) =>
+        n.id !== entry.id
+          ? [n]
+          : items.length
+            ? [{ ...entry, items, title, revision: crypto.randomUUID() }]
+            : [],
+      ),
     );
     if (!items.length && entry.transcript)
       audioArchive(entry.id, null).catch(() => WM.toast("Clear site data to remove the archived audio."));
@@ -575,7 +581,7 @@ function renderSaved(expand) {
           uiButton(body, "bell-plus", "Remind me", () => Planner.create(item.text, undefined, entry.id));
         if (kind === "Questions") uiButton(body, "sparkles", "Ask Wingman", () => Assistant.ask(item.text));
         if (!item.uncertain && kind === "Commands")
-          uiButton(body, "arrow-up-right", "Try command", () => Assistant.ask(item.text));
+          uiButton(body, "arrow-up-right", "Review command", () => Assistant.prepare(item.text));
         card.append(body);
         uiButton(card, "pencil", "Edit item", () => editNote(entry, item), true);
         uiButton(
@@ -732,6 +738,17 @@ function structured(result, segments) {
         source: ids.map((id) => time(segments.find((line) => line.id === id).start_ms)).join(", "),
       });
     }
+  }
+  // A command heard in conversation is only an excerpt for review.
+  for (const segment of segments) {
+    const command = segment.text.match(/(?:^|[.!?]\s+)(?:hey[ ,]+)?wingman[, ]+([^.!?]{3,240})/i);
+    if (command)
+      items.push({
+        kind: "Commands",
+        text: command[1].trim(),
+        detail: "Captured only · No action taken",
+        source: time(segment.start_ms),
+      });
   }
   return items;
 }

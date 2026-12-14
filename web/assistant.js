@@ -100,8 +100,10 @@
 
   function record(t, state, text, request = t.request) {
     t.state = state;
+    t.revision = crypto.randomUUID();
+    if (state !== "confirm") delete t.approval;
     if (
-      ["permission", "failed", "confirm", "clarify"].includes(state) &&
+      ["permission", "failed", "confirm", "clarify", "blocked"].includes(state) &&
       WM.prefs().repeat &&
       WM.prefs().voice &&
       !privateMode
@@ -110,6 +112,7 @@
       setTimeout(() => {
         const prefs = WM.prefs();
         if (
+          prefs.focusUntil > Date.now() ||
           !prefs.repeat ||
           !prefs.voice ||
           prefs.private ||
@@ -499,11 +502,36 @@
     record(t, "done", text, request);
   }
 
+  function latestTask(t) {
+    if (privateMode) return true;
+    const last = WM.get(KEY, []).find((row) => row.id === t.id);
+    return !!last && last.revision === t.revision && last.updated === t.updated;
+  }
+  function currentNote(t) {
+    if (!t.origin) return true;
+    return Recorder.loadNotes().some(
+      (n) => n.id === t.origin.id && (n.revision || n.created) === t.origin.version,
+    );
+  }
   function propose(t, request) {
+    if (!currentNote(t))
+      return record(
+        t,
+        "blocked",
+        "The original note changed or was removed. Create a new draft from the latest note.",
+        request,
+      );
     if (t.app === "gmail" && (!/^To: [^\s[]/m.test(t.preview) || t.preview.includes("[recipient]"))) {
       return edit(t);
     }
     if (!access(t, request, "propose")) return;
+    t.approval = {
+      id: crypto.randomUUID(),
+      app: t.app,
+      preview: t.preview,
+      verb: t.verb,
+      expires: Date.now() + 60000,
+    };
     record(
       t,
       "confirm",
@@ -645,6 +673,8 @@
   }
 
   function transition(t, action, request) {
+    if (!latestTask(t))
+      return reply(request || action, "This task changed in another tab. Reload Activity before continuing.");
     if (t.personal && action !== "cancel")
       return reply(request, "This is a local draft. No message was sent.");
     const name =
@@ -665,6 +695,7 @@
       t.previous = t.state;
       record(t, "paused", "Paused. Resume when you’re ready.", name);
     } else if (action === "resume" && ["paused", "cancelled"].includes(t.state)) {
+      if (t.previous === "confirm") return propose(t, name);
       const last = t.log.findLast((event) => event.state === t.previous);
       record(t, t.previous, last.text, name);
     } else if ((action === "allow" || action === "retry") && ["permission", "failed"].includes(t.state)) {
@@ -683,12 +714,23 @@
         "Another person said yes",
       );
     } else if (action === "approve" && t.state === "confirm") {
-      if (Date.now() - t.updated > 60000) {
+      if (!currentNote(t))
+        return record(t, "blocked", "Source changed. Nothing was approved. Create a new draft.", name);
+      const grant = t.approval;
+      if (
+        !grant ||
+        grant.preview !== t.preview ||
+        grant.verb !== t.verb ||
+        grant.app !== t.app ||
+        Date.now() >= grant.expires
+      ) {
         t.previous = "confirm";
         return record(t, "paused", "Approval expired. Resume to review the action again.", name);
       }
-      if (access(t, name, "propose"))
+      if (access(t, name, "propose")) {
+        t.simulationId = grant.id;
         record(t, "done", `${t.verb} simulation complete. No real action was taken.`, name);
+      }
     } else
       return reply(name, "That step is no longer available. Check task details for the latest status.", [
         t.id,
@@ -950,7 +992,13 @@
   }
   async function exportDraft(t) {
     const body = t.preview;
-    if (!(await WingAgent.valid(t.ref)) || t.preview !== body || find(t.id) !== t || t.state !== "draft")
+    if (
+      !(await WingAgent.valid(t.ref)) ||
+      !latestTask(t) ||
+      t.preview !== body ||
+      find(t.id) !== t ||
+      t.state !== "draft"
+    )
       return WM.toast("Source unavailable or changed. Generate a fresh draft first.");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([body], { type: "text/plain;charset=utf-8" }));
@@ -1388,7 +1436,8 @@
     const pref = WM.prefs();
     if (
       !t ||
-      !["permission", "failed", "confirm", "clarify"].includes(t.state) ||
+      !["permission", "failed", "confirm", "clarify", "blocked"].includes(t.state) ||
+      pref.focusUntil > Date.now() ||
       !pref.voice ||
       privateMode ||
       document.hidden ||
@@ -1405,6 +1454,7 @@
     sync();
     const task = start("gmail", "Email to " + recipient, "Follow up on " + entry.title, {
       verb: "Send",
+      origin: { id: entry.id, version: entry.revision || entry.created },
       evidence: "Saved note · " + entry.title + "\n" + body,
     });
     task.preview =
@@ -1535,6 +1585,7 @@
       local(value, "Reminder set", `${title} · ${date(at)} at ${time(at)}`);
     }
     if (action === "save" && t) {
+      if (!latestTask(t)) return WM.toast("This draft changed elsewhere. Reload Activity.");
       if (t.personal && t.state !== "draft") return WM.toast("This draft is closed.");
       const changed = $("#wa-edit").value.trim();
       if (!changed) return WM.toast("Add details before saving.");
@@ -1552,7 +1603,7 @@
     if (action === "status") return ask("What’s the status of my tasks?");
     stop();
     if (action === "remove") {
-      tasks = tasks.filter((task) => task.id !== value);
+      tasks = (privateMode ? tasks : WM.get(KEY, [])).filter((task) => task.id !== value);
       turns = turns.filter((turn) => turn.id !== value && !turn.links?.includes(value));
       if (current === value) current = null;
       if (!privateMode) WM.set(KEY, tasks);
@@ -1621,5 +1672,11 @@
     );
     location.hash = "assistant";
   }
-  window.Assistant = { forNote, show, ask, review, clear, stop, draftNote };
+  function prepare(text) {
+    stop();
+    sync();
+    draftInput = text.slice(0, 3000);
+    navigate();
+  }
+  window.Assistant = { prepare, forNote, show, ask, review, clear, stop, draftNote };
 })();
