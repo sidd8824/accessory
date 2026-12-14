@@ -6,11 +6,13 @@ Demonstrates speculative pre-fetching in action.
 
 import time
 import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from memory import MemoryEngine, seed_sample_data
 from speculative_engine import SpeculativeEngine
 from copilot import CopilotDispatcher
 
-def simulate_speech_stream(sentence: str, word_delay: float = 0.28):
+def simulate_speech_stream(sentence: str, memory: MemoryEngine, word_delay: float = 0.28):
     """
     Simulates speech arriving from a streaming speech-to-text API (e.g. Deepgram)
     word-by-word at human conversational speed (~140 words/min).
@@ -22,9 +24,8 @@ def simulate_speech_stream(sentence: str, word_delay: float = 0.28):
     time.sleep(0.5)
 
     # Initialize components
-    mem = MemoryEngine()
-    spec = SpeculativeEngine(mem)
-    copilot = CopilotDispatcher(enable_audio=True)
+    spec = SpeculativeEngine(memory)
+    copilot = CopilotDispatcher(enable_audio=False)
 
     words = sentence.split()
     total_words = len(words)
@@ -52,37 +53,34 @@ def simulate_speech_stream(sentence: str, word_delay: float = 0.28):
     print("\n")
     print("-------------------------------------------------------")
     print("⚡ [SPECULATIVE ENGINE TELEMETRY]:")
+    staged_memory = spec.get_staged_memory()
     if prefetched_at_word:
         word_num, trigger_word = prefetched_at_word
         print(f"   ✓ Trigger fired at Word #{word_num}/{total_words} ('{trigger_word}')")
-        print(f"   ✓ Background Pre-fetch Latency: {prefetched_latency}ms")
-        staged = spec.get_staged_memory()
-        print(f"   ✓ Context Staged in RAM: \"{staged['summary']}\"")
+        print(f"   ✓ Local pre-fetch latency: {prefetched_latency}ms")
+        if staged_memory:
+            print(f"   ✓ Context Staged in RAM: \"{staged_memory['summary']}\"")
+        else:
+            print("   · Earlier match dropped during final validation.")
         words_remaining_after_prefetch = total_words - word_num
-        estimated_time_saved = round(words_remaining_after_prefetch * word_delay * 1000, 1)
-        print(f"   ✓ Time Saved Before Speaker Finished: ~{estimated_time_saved}ms")
+        estimated_lead = round(words_remaining_after_prefetch * word_delay * 1000, 1)
+        print(f"   ✓ Simulated lead before the last word: ~{estimated_lead}ms")
     else:
         print("   ✗ No trigger fired.")
 
     print("-------------------------------------------------------")
     
     # Speaker stopped speaking (Silence / End-of-turn detected)
-    staged_memory = spec.get_staged_memory()
     micro_nudge = copilot.generate_micro_nudge(sentence, staged_memory)
     copilot.whisper_to_ear(micro_nudge)
     print("=======================================================\n")
 
 if __name__ == "__main__":
     print("Initializing Wingman Memory Vault...")
-    mem = MemoryEngine()
-    seed_sample_data(mem)
-
-    # Test Scenario 1: Budget negotiation / pricing dispute
-    test_1 = "Remember what we decided last week about the server pricing did we say 45k or 60k?"
-    simulate_speech_stream(test_1)
-
-    time.sleep(1.5)
-
-    # Test Scenario 2: Academic viva deadline
-    test_2 = "Hey do you remember when is the compiler lab viva deadline?"
-    simulate_speech_stream(test_2)
+    with TemporaryDirectory(prefix="wingman-simulation-") as folder:
+        mem = MemoryEngine(Path(folder) / "notes.db")
+        seed_sample_data(mem)
+        simulate_speech_stream(
+            "Remember what we decided last week about the server pricing did we say 45k or 60k?", mem
+        )
+        simulate_speech_stream("Hey do you remember when is the compiler lab viva deadline?", mem)

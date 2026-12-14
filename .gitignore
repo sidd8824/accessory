@@ -16,6 +16,7 @@ env/
 # Secrets & environment
 .env
 .env.local
+.vercel/
 
 # AI / SLM model weights & checkpoints
 *.gguf

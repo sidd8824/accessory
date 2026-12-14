@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#131512">
+  <title>Wingman — Conversation workspace</title>
+  <link rel="stylesheet" href="/workspace/styles.css">
+  <script src="/workspace/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="Wingman home"><span class="mark" aria-hidden="true">◈</span> wingman<span class="brand-dot">.</span></a>
+    <div class="sidebar-body">
+      <span class="section-label">Workspace</span>
+      <nav aria-label="Workspace">
+        <button class="nav-button active" data-page="conversation" aria-current="page"><span aria-hidden="true">◉</span> Conversation</button>
+        <button class="nav-button" data-page="memory"><span aria-hidden="true">▤</span> Memory</button>
+      </nav>
+      <span class="section-label examples-label">Try a conversation</span>
+      <button class="example" data-example="budget"><span aria-hidden="true">◎</span> Budget agreement</button>
+      <button class="example" data-example="deadline"><span aria-hidden="true">◷</span> Project deadline</button>
+      <button class="example" data-example="web"><span aria-hidden="true">◌</span> Web lookup</button>
+    </div>
+    <div class="sidebar-foot"><span class="foot-mark" aria-hidden="true">W</span><div><strong>Wingman Pilot</strong><small>Web workspace</small></div></div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <span id="breadcrumb">Workspace <span class="slash">/</span> Conversation</span>
+      <button class="button subtle" id="reset" type="button">New session</button>
+    </header>
+    <section id="conversation" class="page">
+      <div class="page-heading">
+        <div><h1>Conversation</h1><p>See what Wingman finds before you choose to hear it.</p></div>
+        <div class="segment" aria-label="Interaction mode">
+          <button type="button" data-mode="live" aria-pressed="true">Conversation demo</button>
+          <button type="button" data-mode="assistant" aria-pressed="false">Ask Wingman</button>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <section class="panel session" aria-labelledby="session-title">
+          <div class="panel-top"><h2 id="session-title">Session</h2><span class="status" id="status" role="status"><i></i><span>Standby</span></span></div>
+          <div id="messages" class="messages">
+            <div class="empty" id="empty">
+              <div class="signal" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <h3>Ready when you are</h3>
+              <p>Type what someone says or pick a sample conversation to see Wingman work.</p>
+            </div>
+          </div>
+          <div class="offer" id="offer" hidden>
+            <div><strong>Answer ready</strong><small>Open it when you want help.</small></div>
+            <button type="button" class="button primary" id="hear">Hear answer</button>
+          </div>
+          <form class="composer" id="composer">
+            <label for="question" id="question-label">Other speaker</label>
+            <textarea id="question" rows="2" maxlength="1000" placeholder="e.g. What was the studio budget?" required></textarea>
+            <div id="reply-wrap"><label for="reply">Your reply <span>Optional</span></label><input id="reply" maxlength="600" placeholder="Leave blank to simulate hesitation"></div>
+            <div id="source-wrap" hidden><label for="draft-source">Source for follow-ups</label>
+              <select id="draft-source"><option value="">Choose a note or open a recall answer</option></select></div>
+            <div class="composer-actions">
+              <button type="button" class="button subtle" id="mic" title="Your browser may process speech online">◉ <span>Use mic</span></button>
+              <button type="submit" class="button primary" id="run" disabled>Run turn</button>
+            </div>
+            <p id="processing-note" class="privacy">The demo sends the text you submit to Wingman for evaluation.</p>
+            <p id="feedback" class="feedback" aria-live="polite"></p>
+          </form>
+        </section>
+
+        <aside class="panel activity" aria-labelledby="activity-title">
+          <div class="panel-top"><h2 id="activity-title">What Wingman sees</h2><span class="live-indicator" aria-hidden="true">≋</span></div>
+          <div class="activity-inner">
+            <p class="activity-intro">Follow memory matches, intervention decisions, and tools as you test.</p>
+            <ol id="timeline" class="timeline" aria-live="polite"><li><span class="event-icon" aria-hidden="true">◌</span><div><strong>Waiting for a turn</strong><small>Activity will appear here.</small></div></li></ol>
+          </div>
+          <div class="settings">
+            <label for="web-setting">Web lookup</label>
+            <select id="web-setting"><option value="off">Off</option><option value="demo">Demo results</option><option value="live">Wikipedia · live</option></select>
+            <label class="audio"><input id="audio" type="checkbox" checked> Speak when I tap</label>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="memory" class="page" hidden>
+      <div class="page-heading"><div><h1>Memory</h1><p>Save facts Wingman can use during a turn.</p></div></div>
+      <div class="memory-grid">
+        <section class="panel"><div class="panel-top"><h2>Saved notes</h2><span id="note-count" class="count"></span></div><div id="notes" class="notes"></div></section>
+        <form id="add-note" class="panel note-form">
+          <div class="panel-top"><h2>Add a note</h2></div>
+          <div class="note-fields">
+            <label for="topic">Topic</label><input id="topic" placeholder="Studio budget" required maxlength="120">
+            <label for="fact">Fact</label><textarea id="fact" placeholder="Studio budget is ₹90,000 with 5% off." rows="3" required maxlength="800"></textarea>
+            <label for="source">Source <span>Optional</span></label><input id="source" placeholder="Project kickoff notes" maxlength="160">
+            <button class="button primary" type="submit">Save note</button>
+            <p class="feedback" id="note-feedback" aria-live="polite"></p>
+          </div>
+        </form>
+      </div>
+      <p class="privacy" id="memory-privacy">The hosted workspace uses built-in notes. Use the Mac pilot for personal notes.</p>
+    </section>
+  </main>
+</body>
+</html>

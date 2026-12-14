@@ -1,0 +1,62 @@
+"""Serve the Wingman web pilot and its Python endpoint locally."""
+
+import argparse
+import json
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from socketserver import TCPServer
+from urllib.parse import urlsplit
+
+from api.evaluate import handler as EvaluateHandler
+from recording import MAX_AUDIO_BYTES, MAX_JSON_BYTES, propose_notes, recording_status, transcribe
+
+
+class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
+    allow_custom_notes = True
+
+    def do_GET(self):
+        if urlsplit(self.path).path == "/api/recording/status":
+            return self.send_json(200, recording_status())
+        super().do_GET()
+
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        if path == "/api/evaluate":
+            return EvaluateHandler.do_POST(self)
+        if path not in ("/api/transcribe", "/api/notes"):
+            return self.send_json(404, {"error": "Unknown endpoint."})
+        audio = path == "/api/transcribe"
+        if self.headers.get_content_type() != ("audio/wav" if audio else "application/json"):
+            return self.send_json(415, {"error": "Unsupported request format."})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= (MAX_AUDIO_BYTES if audio else MAX_JSON_BYTES):
+                return self.send_json(413, {"error": "The recording or transcript is too large."})
+            payload = self.rfile.read(length)
+            result = {"segments": transcribe(payload)} if audio else propose_notes(json.loads(payload))
+            return self.send_json(200, result)
+        except ValueError as exc:
+            return self.send_json(400, {"error": str(exc)})
+        except RuntimeError as exc:
+            return self.send_json(502, {"error": str(exc)})
+
+
+class LocalServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # The server uses a fixed loopback address and needs no reverse DNS.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", default=8000, type=int)
+    args = parser.parse_args()
+    static = Path(__file__).resolve().with_name("web")
+    with LocalServer(("127.0.0.1", args.port), partial(LocalHandler, directory=static)) as server:
+        print(f"Wingman is running at http://127.0.0.1:{server.server_port}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass

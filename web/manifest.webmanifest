@@ -1,0 +1,9 @@
+{
+  "name": "Wingman",
+  "short_name": "Wingman",
+  "display": "standalone",
+  "start_url": "/",
+  "background_color": "#080c0d",
+  "theme_color": "#080c0d",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

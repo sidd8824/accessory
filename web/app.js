@@ -1,0 +1,877 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+let local = false;
+let recorder,
+  stream,
+  ticker,
+  stopTimer,
+  context,
+  analyser,
+  worker,
+  pending,
+  busy = false;
+let filter = "All";
+const savedKey = "wingman.saved-recording-notes";
+let saved = [];
+function loadNotes() {
+  const stored = JSON.parse(localStorage.getItem(savedKey) || "[]");
+  return stored.map((entry, i) =>
+    Array.isArray(entry.items)
+      ? entry
+      : {
+          id: `earlier-${i}`,
+          title: entry.title,
+          items: [{ ...entry, kind: "Notes" }],
+        },
+  );
+}
+try {
+  saved = loadNotes();
+  $("questions").checked = localStorage.getItem("wingman.questions") === "true";
+} catch {
+  $("saved-status").textContent = "Couldn’t read browser storage.";
+}
+function make(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function time(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return [Math.floor(seconds / 60), seconds % 60].map((v) => String(v).padStart(2, "0")).join(":");
+}
+
+async function request(path, options) {
+  const response = await fetch(path, options);
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "The local recording server is unavailable.");
+  return result;
+}
+
+async function decode(blob) {
+  const context = new AudioContext();
+  let audio;
+  try {
+    audio = await context.decodeAudioData(await blob.arrayBuffer());
+  } finally {
+    await context.close();
+  }
+  if (!audio.duration || audio.duration > 300) throw new Error("Choose a clip up to five minutes long.");
+  const sampleRate = 16000;
+  const offline = new OfflineAudioContext(1, Math.ceil(audio.duration * sampleRate), sampleRate);
+  const source = offline.createBufferSource();
+  source.buffer = audio;
+  source.connect(offline.destination);
+  source.start();
+  const pcm = (await offline.startRendering()).getChannelData(0);
+  return pcm;
+}
+
+function wav(pcm) {
+  const sampleRate = 16000;
+  const buffer = new ArrayBuffer(44 + pcm.length * 2);
+  const view = new DataView(buffer);
+  for (const [offset, value] of [
+    [0, "RIFF"],
+    [8, "WAVEfmt "],
+    [36, "data"],
+  ]) {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+  }
+  view.setUint32(4, buffer.byteLength - 8, true);
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  view.setUint32(40, pcm.length * 2, true);
+  pcm.forEach((value, i) =>
+    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, value)) * (value < 0 ? 32768 : 32767), true),
+  );
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+function persist(next) {
+  try {
+    localStorage.setItem(savedKey, JSON.stringify(next));
+    saved = next;
+  } catch {
+    throw new Error("Browser storage could not update your notes.");
+  }
+}
+
+async function audioArchive(id, blob) {
+  const db = await new Promise((resolve, reject) => {
+    const request = indexedDB.open("wingman-recordings", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("audio");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction("audio", blob === null ? "readwrite" : "readonly");
+      const store = tx.objectStore("audio");
+      const request = blob === null ? store.delete(id) : store.get(id);
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function appendRecording(group, entry) {
+  if (!entry.transcript?.length) return;
+  const details = make("details", "", "archived-recording");
+  const audio = make("audio");
+  audio.controls = true;
+  audio.preload = "none";
+  audio.hidden = true;
+  details.append(make("summary", "Recording and full transcript"), audio);
+  let url;
+  let loading = false;
+  details.addEventListener("toggle", async () => {
+    if (!details.open || url || loading) return;
+    loading = true;
+    try {
+      const blob = await audioArchive(entry.id);
+      if (!blob) return;
+      if (!details.isConnected) return;
+      url = URL.createObjectURL(blob);
+      audio.src = url;
+      audio.hidden = false;
+    } catch {
+      details.append(make("p", "Saved audio is unavailable."));
+    }
+  });
+  group.addEventListener("archive-dispose", () => {
+    if (url) URL.revokeObjectURL(url);
+  });
+  for (const line of entry.transcript) {
+    const row = make("div", "", "line");
+    row.append(make("small", time(line.start_ms), "stamp"), make("p", line.text));
+    details.append(row);
+  }
+  group.append(details);
+}
+
+function noteTitle(items) {
+  const first = items[0];
+  if (!first) return "";
+  if (first.title) return first.title;
+  const words = first.text.trim().split(/\s+/);
+  return words.slice(0, 7).join(" ") + (words.length > 7 ? "…" : "");
+}
+
+const { icon, esc } = WM;
+let startClock, pausedAt;
+function stopAfter(ms) {
+  clearTimeout(stopTimer);
+  stopTimer = setTimeout(() => {
+    if (recorder?.state === "recording") recorder.stop();
+  }, ms);
+}
+function recorderUI(live) {
+  $("timer").hidden = !live;
+  $("record-button").hidden = !live;
+  $("pause").hidden = !live;
+  $("record-glyph").outerHTML = icon(live ? "square" : "mic").replace("<svg", '<svg id="record-glyph"');
+  $("pause").innerHTML = icon("pause") + "Pause";
+  if (live) {
+    document.querySelector(".record-actions").hidden = false;
+    document.querySelector(".shortcut").hidden = true;
+  }
+}
+$("pause").onclick = () => {
+  if (recorder?.state === "recording") {
+    recorder.pause();
+    clearTimeout(stopTimer);
+    pausedAt = performance.now();
+    $("state").textContent = "Paused";
+    $("pause").innerHTML = icon("play") + "Resume";
+    $("status").textContent = "Recording paused";
+    drawWave();
+  } else if (recorder?.state === "paused") {
+    recorder.resume();
+    startClock += performance.now() - pausedAt;
+    pausedAt = 0;
+    stopAfter(295000 - performance.now() + startClock);
+    $("state").textContent = "Recording";
+    $("pause").innerHTML = icon("pause") + "Pause";
+    $("status").textContent = "Stops automatically at 4:55";
+  }
+};
+function route() {
+  if (busy) {
+    history.replaceState(null, "", "#record");
+    WM.toast("Finish or discard this recording first.");
+    return;
+  }
+  const pages = ["record", "assistant", "copilot", "notes", "memory", "activity", "reminders"];
+  const page = pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : "record";
+  WM.close();
+  window.speechSynthesis?.cancel();
+  if (!["assistant", "activity"].includes(page)) window.Assistant?.stop();
+  if (!["memory", "copilot"].includes(page)) window.Vault?.stop();
+  pages.forEach((p) => ($(p).hidden = p !== page));
+  $("modes").hidden = !pages.slice(0, 3).includes(page);
+  document.querySelectorAll("#modes a,#nav a").forEach((a) => {
+    const active = a.hash === "#" + page || (a.closest("#nav") && !$("modes").hidden && a.hash === "#record");
+    if (active) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  document.title = "Wingman · " + (page === "copilot" ? "Co-pilot" : page[0].toUpperCase() + page.slice(1));
+  if (page === "record") drawWave();
+  if (page === "notes") renderSaved();
+  if (page === "memory" || page === "copilot") Vault.show(page);
+  if (page === "assistant" || page === "activity") Assistant.show(page);
+  if (page === "reminders") Planner.show();
+  window.scrollTo(0, 0);
+}
+function run(fn) {
+  try {
+    fn();
+  } catch (error) {
+    WM.toast(error.message);
+  }
+}
+function saveNote(title, items, engine = "Manual", created = Date.now()) {
+  const id = crypto.randomUUID();
+  const entry = { id, created, engine, title, items };
+  if (WM.prefs().private) {
+    WM.modal(
+      "Private note",
+      '<p class="subtle">Temporary preview · Closing discards this note.</p><h3>' +
+        esc(title) +
+        "</h3>" +
+        items
+          .map(
+            (i) =>
+              `<div><small>${esc(i.kind)}</small><p>${esc(i.text)}</p><small>${esc(i.detail)}</small></div>`,
+          )
+          .join(""),
+    );
+    return;
+  }
+  persist([entry, ...loadNotes()]);
+  $("saved-status").textContent = "Saved automatically · Check names, amounts and dates.";
+  $("search").value = "";
+  setFilter("All");
+  renderSaved(id);
+  return id;
+}
+function openNote(id) {
+  WM.close();
+  $("search").value = "";
+  setFilter("All");
+  location.hash = "notes";
+  renderSaved(id);
+  requestAnimationFrame(() => {
+    const group = [...$("saved").children].find((d) => d.dataset.id === id);
+    if (group) group.scrollIntoView({ block: "nearest" });
+  });
+}
+function sample() {
+  const items = [
+    {
+      kind: "Notes",
+      text: "Deepraj will lead hardware testing. We’ll review the first wearable at Friday’s lab session.",
+      source: "00:12",
+    },
+    {
+      kind: "Decisions",
+      text: "Keep the prototype budget at ₹45,000. Use open-ear audio for the first test.",
+      source: "01:04",
+    },
+    {
+      kind: "Action items",
+      text: "Send the updated hardware brief to Deepraj.",
+      detail: "Siddharth · Thursday, 2 PM",
+      source: "02:10",
+    },
+    {
+      kind: "Schedule",
+      text: "Prototype review in the electronics lab",
+      detail: "Friday, 4 PM",
+      source: "03:21",
+    },
+    {
+      kind: "Questions",
+      text: "How long can the battery last with continuous transcription?",
+      detail: "Open",
+      source: "04:05",
+    },
+    {
+      kind: "Questions",
+      text: "Who will lead the hardware tests?",
+      detail: "Answered · Deepraj",
+      source: "04:22",
+    },
+    { kind: "Commands", text: "Draft a follow-up email for Deepraj.", detail: "Proposed · No email sent" },
+    {
+      kind: "Suggested transcript fixes",
+      text: "“open air audio” → “open-ear audio”",
+      detail: "Review the device terminology.",
+    },
+  ];
+  WM.modal(
+    "Sample conversation",
+    '<p>Wingman prototype review</p><p class="subtle">Create an example with decisions, tasks, questions and a follow-up. You can edit or remove it like any note.</p><button id="create-sample" class="btn primary">Open sample note</button>',
+  );
+  $("create-sample").onclick = () =>
+    run(() => {
+      WM.close();
+      const id = saveNote("Wingman prototype review", items, "Sample");
+      if (id) openNote(id);
+    });
+}
+function followUp(entry) {
+  const excerpts = entry.items
+    .filter((i) => !["Commands", "Suggested transcript fixes", "Questions"].includes(i.kind))
+    .map((i) => [i.text, i.detail].filter(Boolean).join(" · "))
+    .join("\n");
+  WM.form(
+    "Draft a follow-up",
+    `<p>${esc(entry.title)}</p><label>Recipient<input name="recipient" required maxlength="120" placeholder="Name or email"></label>
+ <label>Points to include<textarea name="body" rows="7" required>${esc(excerpts)}</textarea></label>
+ <small>Simulated email. ${WM.prefs().private ? "The draft stays in this private session." : "A separate copy stays in Activity even if you delete the note."}</small>`,
+    "Create draft",
+    (d) => {
+      if (!d.recipient.trim() || !d.body.trim()) return WM.toast("Enter a recipient and points to include.");
+      WM.close();
+      if (!loadNotes().some((n) => n.id === entry.id && JSON.stringify(n) === JSON.stringify(entry))) {
+        saved = loadNotes();
+        renderSaved();
+        return WM.toast("The source note changed. Review it again.");
+      }
+      Assistant.draftNote(entry, d.recipient.trim(), d.body.trim());
+    },
+  );
+}
+function changeNote(entry, items, title = entry.title) {
+  if (WM.prefs().private) return WM.toast("Exit private mode to change saved notes.");
+  run(() => {
+    const latest = loadNotes();
+    if (!latest.some((n) => n.id === entry.id && JSON.stringify(n) === JSON.stringify(entry))) {
+      saved = latest;
+      renderSaved();
+      throw new Error("This note changed in another tab. Check it again.");
+    }
+    persist(
+      latest.flatMap((n) => (n.id !== entry.id ? [n] : items.length ? [{ ...entry, items, title }] : [])),
+    );
+    if (!items.length && entry.transcript)
+      audioArchive(entry.id, null).catch(() => WM.toast("Clear site data to remove the archived audio."));
+    $("saved-status").textContent = items.length ? "Changes saved." : "Note deleted.";
+    renderSaved(items.length ? entry.id : null);
+  });
+}
+const types = [
+  "Notes",
+  "Highlights",
+  "Decisions",
+  "Action items",
+  "Schedule",
+  "Questions",
+  "Commands",
+  "Suggested transcript fixes",
+];
+function editNote(entry, item) {
+  if (entry && WM.prefs().private) return WM.toast("Exit private mode to change saved notes.");
+  const kind = item?.kind || "Notes";
+  WM.form(
+    entry ? (item ? "Edit item" : "Add item") : "New note",
+    (!entry
+      ? '<label>Title<input name="title" maxlength="130" required placeholder="Conversation topic"></label>'
+      : "") +
+      `<label>Section<select name="kind">${[...new Set([...types, kind])].map((k) => `<option ${k === kind ? "selected" : ""}>${esc(k)}</option>`).join("")}</select></label>
+ <label>Content<textarea name="text" required maxlength="8000" placeholder="What would you like to remember?">${esc(item?.text)}</textarea></label>
+ <label>Details<input name="detail" value="${esc(item?.detail)}" placeholder="Owner, deadline or answer"></label>`,
+    entry ? "Save changes" : WM.prefs().private ? "Preview" : "Create note",
+    (d) =>
+      run(() => {
+        if (!d.text.trim() || (!entry && !d.title.trim())) return WM.toast("Enter a title and note.");
+        WM.close();
+        const next = { ...item, kind: d.kind, text: d.text.trim(), detail: d.detail.trim() };
+        if (entry)
+          changeNote(entry, item ? entry.items.map((i) => (i === item ? next : i)) : [...entry.items, next]);
+        else saveNote(d.title.trim(), [next]);
+      }),
+  );
+}
+$("new-note").onclick = () => editNote();
+function uiButton(parent, glyph, label, fn, compact = false) {
+  const b = make("button", "", compact ? "icon-btn" : "btn");
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.innerHTML = icon(glyph) + (compact ? "" : esc(label));
+  b.onclick = fn;
+  parent.append(b);
+  return b;
+}
+function renderSaved(expand) {
+  const open = new Set([...$("saved").querySelectorAll(".panel[open]")].map((n) => n.dataset.id));
+  const query = $("search").value.trim().toLowerCase();
+  for (const g of $("saved").children) g.dispatchEvent(new Event("archive-dispose"));
+  $("saved").replaceChildren();
+  for (const entry of saved) {
+    const kinds = [...new Set(entry.items.map((i) => i.kind))];
+    if (filter !== "All" && !kinds.includes(filter)) continue;
+    const date = entry.created
+      ? new Date(entry.created).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+      : "Earlier recording";
+    if (
+      ![entry.title, date, entry.engine, ...entry.items.flatMap((i) => [i.title, i.text, i.detail, i.kind])]
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    )
+      continue;
+    const group = make("details", "", "panel");
+    group.dataset.id = entry.id;
+    group.open = open.has(entry.id) || expand === entry.id;
+    const banner = make("summary", "", "note-banner");
+    banner.innerHTML = `<span class="setting-icon">${icon(entry.engine === "Manual" ? "file-text" : entry.engine === "Sample" ? "flask-conical" : "audio-lines")}</span><div class="grow"><small>${esc([date, entry.engine].filter(Boolean).join(" · "))}</small><h3>${esc(entry.title)}</h3><small>${kinds.map((k) => esc(k) + " (" + entry.items.filter((i) => i.kind === k).length + ")").join(" · ")}</small></div>${icon("chevron-down")}`;
+    group.append(banner);
+    const tools = make("div", "", "note-tools row");
+    uiButton(tools, "volume-2", "Read aloud", () => {
+      if (window.speechSynthesis?.speaking) window.speechSynthesis.cancel();
+      else WM.speak(entry.items.map((i) => [i.text, i.detail].filter(Boolean).join(". ")).join(". "));
+    });
+    uiButton(tools, "mail", "Draft email", () => followUp(entry));
+    uiButton(tools, "plus", "Add item", () => editNote(entry));
+    uiButton(tools, "pencil", "Rename", () =>
+      WM.form(
+        "Rename note",
+        `<label>Title<input required name="title" value="${esc(entry.title)}" maxlength="130"></label>`,
+        "Rename",
+        (d) => {
+          if (d.title.trim()) {
+            WM.close();
+            changeNote(entry, entry.items, d.title.trim());
+          }
+        },
+      ),
+    );
+    group.append(tools);
+    for (const kind of kinds) {
+      group.append(make("h2", kind));
+      for (const item of entry.items.filter((i) => i.kind === kind)) {
+        const card = make("article", "", "note-item");
+        const body = make("div", "", "grow");
+        if (item.title && item.title !== entry.title) body.append(make("h3", item.title));
+        body.append(make("p", item.text));
+        if (item.detail) body.append(make("small", item.detail));
+        if (item.source) body.append(make("small", item.source));
+        if (["Action items", "Schedule"].includes(kind))
+          uiButton(body, "bell-plus", "Remind me", () => Planner.create(item.text, undefined, entry.id));
+        if (kind === "Questions") uiButton(body, "sparkles", "Ask Wingman", () => Assistant.ask(item.text));
+        if (kind === "Commands")
+          uiButton(body, "arrow-up-right", "Try command", () => Assistant.ask(item.text));
+        card.append(body);
+        uiButton(card, "pencil", "Edit item", () => editNote(entry, item), true);
+        uiButton(
+          card,
+          "trash-2",
+          "Delete item",
+          () =>
+            WM.confirm(
+              "Delete item?",
+              entry.items.length === 1
+                ? "This removes the last item and the note."
+                : "Remove this item from the note?",
+              "Delete",
+              () =>
+                changeNote(
+                  entry,
+                  entry.items.filter((i) => i !== item),
+                ),
+            ),
+          true,
+        );
+        group.append(card);
+      }
+    }
+    appendRecording(group, entry);
+    uiButton(group, "trash-2", "Delete note", () =>
+      WM.confirm(
+        "Delete note?",
+        "Delete this note and any archived recording? Independent reminders and existing commands will remain.",
+        "Delete note",
+        () => changeNote(entry, []),
+      ),
+    ).className = "btn danger remove";
+    group.ontoggle = () => {
+      if (!group.open) {
+        group.querySelector("audio")?.pause();
+        window.speechSynthesis?.cancel();
+      }
+    };
+    $("saved").append(group);
+  }
+  $("empty-notes").hidden = !!$("saved").children.length;
+  $("empty-notes").innerHTML = saved.length
+    ? '<h2>No matching notes</h2><button class="btn" id="reset-query">Clear filters</button>'
+    : icon("notebook-text") +
+      '<h2>Your first note starts here</h2><p>Record a conversation or import an audio file. Notes, commitments and questions will appear here.</p><a class="btn primary" href="#record">Start a recording</a>';
+  if ($("reset-query"))
+    $("reset-query").onclick = () => {
+      $("search").value = "";
+      setFilter("All");
+      renderSaved();
+    };
+}
+function setFilter(value) {
+  filter = value;
+  for (const b of $("filters").children) b.setAttribute("aria-pressed", b.textContent === value);
+}
+for (const name of ["All", "Action items", "Schedule", "Questions", "Decisions", "Commands"]) {
+  const button = make("button", name);
+  button.onclick = () => {
+    setFilter(name);
+    renderSaved();
+  };
+  $("filters").append(button);
+}
+setFilter("All");
+$("search").oninput = () => renderSaved();
+window.addEventListener("storage", (e) => {
+  if (e.key === savedKey || !e.key) {
+    saved = loadNotes();
+    renderSaved();
+  }
+});
+renderSaved();
+function browserTranscribe(pcm) {
+  return new Promise((resolve, reject) => {
+    worker ||= new Worker("/whisper-worker.js", { type: "module" });
+    worker.onmessage = ({ data }) => {
+      if (data.status) $("status").textContent = data.status;
+      else if (data.error) reject(new Error(data.error));
+      else resolve(data.text);
+    };
+    worker.onerror = () => {
+      worker.terminate();
+      worker = null;
+      reject(new Error("Couldn’t load browser Whisper. Check your connection and retry."));
+    };
+    worker.postMessage(pcm);
+  });
+}
+
+// Lightweight, extractive fallback. Keep short highlights and never archive a transcript.
+function highlights(text, questions) {
+  const phrases = text.split(
+    /(?<=[.!?।])\s+|[,;]\s+|\s+(?=(?:[Ww]e|[Ii]|[Tt]hey|[A-Z][a-z]+) (?:agreed|decided|will|need to|should)\b)/,
+  );
+  const items = [];
+  for (const phrase of new Set(phrases)) {
+    const value = phrase.trim();
+    if (value.length < 5 || /^\[.*\]$/.test(value)) continue;
+    const question = /[?]$/.test(value);
+    if (question && !questions) continue;
+    const action = /\b(will|must|need to|todo|please|should|send|prepare|follow up)\b/i.test(value);
+    const schedule =
+      /\b(today|tomorrow|tonight|\w+day|deadline|next week|\d+(:\d+)?\s*[ap]\.?m)\b|कल|बजे/i.test(value);
+    const decision = /\b(agreed|decided|approved|finalised|finalized)\b/i.test(value);
+    const command = /^(?:hey[, ]+)?wingman[, ]+/i.test(value);
+    const kind = question
+      ? "Questions"
+      : command
+        ? "Commands"
+        : decision
+          ? "Decisions"
+          : action
+            ? "Action items"
+            : schedule
+              ? "Schedule"
+              : "Highlights";
+    // Keep a bounded excerpt and tell the reviewer when speech was clipped.
+    const words = value.split(/\s+/);
+    const snippet = words.slice(0, 48).join(" ") + (words.length > 48 ? "…" : "");
+    items.push({
+      kind,
+      text: snippet,
+      score: Number(/\d|budget|agreed|decided|important/i.test(value)) * 2 + Number(kind !== "Highlights"),
+    });
+  }
+  return items
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 12)
+    .map(({ kind, text }) => ({ kind, text }));
+}
+
+function structured(result, segments) {
+  const items = [];
+  for (const [key, kind] of [
+    ["notes", "Notes"],
+    ["actions", "Action items"],
+    ["schedule", "Schedule"],
+    ["questions", "Questions"],
+    ["corrections", "Suggested transcript fixes"],
+  ]) {
+    for (const item of result[key] || []) {
+      const ids = item.line_ids || [item.line_id];
+      items.push({
+        kind,
+        title: item.title,
+        text: key === "corrections" ? `“${item.original}” → “${item.suggestion}”` : item.text,
+        detail:
+          key === "corrections"
+            ? item.reason
+            : [item.owner, item.deadline, item.when].filter(Boolean).join(" · "),
+        source: ids.map((id) => time(segments.find((line) => line.id === id).start_ms)).join(", "),
+      });
+    }
+  }
+  return items;
+}
+
+function lock(active) {
+  busy = active;
+  $("private-toggle").disabled = active;
+  $("record-caption").hidden = active;
+  $("record-button").hidden = active;
+  $("import").hidden = active;
+  document.querySelector(".shortcut").hidden = active;
+  document.querySelector(".record-actions").hidden = active;
+  $("record-button").disabled = active;
+  $("import").disabled = active;
+  document.querySelectorAll(".utility button,.rec-tools button").forEach((b) => (b.disabled = active));
+  $("modes").inert = active;
+  $("nav").inert = active;
+  $("state").textContent = active ? "Processing" : "Ready to record";
+  $("record-label").textContent = active ? "Creating notes…" : "Start recording";
+}
+function reset() {
+  pending = null;
+  lock(false);
+  $("timer").textContent = "00:00";
+  $("retry").hidden = $("discard").hidden = true;
+  $("status").textContent = "";
+}
+$("discard").onclick = reset;
+async function processAudio() {
+  lock(true);
+  $("retry").hidden = $("discard").hidden = true;
+  $("status").textContent = "Preparing audio…";
+  try {
+    const { blob, questions, created } = pending;
+    const pcm = await decode(blob);
+    $("timer").textContent = time(pcm.length / 16);
+    if (!pcm.some((v) => Math.abs(v) > 0.002)) throw new Error("No sound detected. Check your microphone.");
+    let items, engine;
+    if (local) {
+      $("status").textContent = "Transcribing with local Whisper…";
+      const { segments } = await request("/api/transcribe", {
+        method: "POST",
+        body: wav(pcm),
+      });
+      if (!segments.length) throw new Error("Whisper didn’t detect speech.");
+      $("status").textContent = "Organising notes with Qwen…";
+      const result = await request("/api/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ segments, questions }),
+      });
+      items = structured(result, segments);
+      engine = "Whisper + Qwen";
+    } else {
+      $("status").textContent = "Preparing Whisper · First use downloads the model…";
+      items = highlights(await browserTranscribe(pcm), questions);
+      engine = "Whisper · Extracted highlights";
+    }
+    if (!items.length) throw new Error("No usable notes found. Discard to start over.");
+    saveNote(noteTitle(items), items, engine, created);
+    reset();
+    if (!WM.prefs().private) openNote(saved[0].id);
+  } catch (error) {
+    $("state").textContent = "Not saved";
+    $("record-label").textContent = "Processing stopped";
+    $("status").textContent = error.message;
+    $("retry").hidden = $("discard").hidden = false;
+  }
+}
+$("retry").onclick = processAudio;
+$("import").onclick = () => $("file").click();
+$("file").onchange = (e) => {
+  const blob = e.target.files[0];
+  e.target.value = "";
+  if (!blob || busy) return;
+  if (blob.size > 75 * 1024 * 1024) {
+    $("status").textContent = "Choose an audio file under 75 MB.";
+    return;
+  }
+  pending = { blob, created: Date.now(), questions: $("questions").checked };
+  processAudio();
+};
+
+function release() {
+  clearInterval(ticker);
+  clearTimeout(stopTimer);
+  stream?.getTracks().forEach((t) => t.stop());
+  stream = null;
+  context?.close().catch(() => {});
+  context = analyser = null;
+  recorder = null;
+  $("record").classList.remove("live");
+  lock(true);
+  $("record-button").setAttribute("aria-label", "Start recording");
+  recorderUI(false);
+  drawWave();
+}
+
+$("record-button").onclick = async () => {
+  if (recorder && recorder.state !== "inactive") {
+    $("record-button").disabled = true;
+    recorder.stop();
+    return;
+  }
+  if (busy) return;
+  lock(true);
+  $("state").textContent = "Allow microphone access";
+  $("record-label").textContent = "Waiting for permission";
+  $("status").textContent = "Record only with everyone’s permission.";
+  try {
+    const device = $("mic").value;
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: device ? { deviceId: { exact: device } } : true,
+    });
+    const capture = new MediaRecorder(stream);
+    recorder = capture;
+    const chunks = [];
+    const created = Date.now(),
+      questions = $("questions").checked;
+    capture.ondataavailable = (e) => {
+      if (e.data.size) chunks.push(e.data);
+    };
+    capture.onerror = () => {
+      capture.onstop = null;
+      release();
+      reset();
+      $("status").textContent = "Recording failed. Check your microphone.";
+    };
+    capture.onstop = () => {
+      release();
+      pending = {
+        blob: new Blob(chunks, { type: capture.mimeType }),
+        created,
+        questions,
+      };
+      processAudio();
+    };
+    capture.start();
+    $("record").classList.add("live");
+    $("state").textContent = "Recording";
+    $("record-label").textContent = "Stop recording";
+    document.querySelector(".shortcut").hidden = false;
+    recorderUI(true);
+    $("record-button").setAttribute("aria-label", "Stop recording");
+    $("record-button").disabled = false;
+    $("status").textContent = "Stops automatically at 4:55";
+    startClock = performance.now();
+    pausedAt = 0;
+    context = new AudioContext();
+    analyser = context.createAnalyser();
+    context.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    ticker = setInterval(() => {
+      if (pausedAt) return;
+      const elapsed = performance.now() - startClock;
+      $("timer").textContent = time(elapsed);
+      analyser.getFloatTimeDomainData(samples);
+      const rms = Math.sqrt(samples.reduce((a, b) => a + b * b, 0) / samples.length);
+      drawWave(
+        Math.min(1, rms * 9),
+        matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : elapsed / 450,
+      );
+    }, 60);
+    stopAfter(295000);
+  } catch (error) {
+    if (recorder) recorder.onstop = null;
+    release();
+    reset();
+    $("status").textContent =
+      error.name === "NotAllowedError"
+        ? "Allow microphone access and try again."
+        : "Microphone unavailable. Try importing audio.";
+  }
+};
+window.addEventListener("keydown", (e) => {
+  if (
+    e.code !== "Space" ||
+    e.repeat ||
+    $("record").hidden ||
+    document.querySelector("dialog[open]") ||
+    e.target.closest("button:not(#record-button),a,input,select,textarea")
+  )
+    return;
+  e.preventDefault();
+  $("record-button").click();
+});
+window.addEventListener("beforeunload", (e) => {
+  if (busy) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
+$("questions").onchange = () => WM.update({ questions: $("questions").checked });
+$("mic").onchange = () => {
+  $("mic-label").textContent = $("mic").value
+    ? $("mic").selectedOptions[0].textContent
+    : "Default microphone";
+};
+async function settings() {
+  $("preferences").showModal();
+  const previous = $("mic").value;
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    $("mic").replaceChildren(new Option("System default", ""));
+    devices
+      .filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default")
+      .forEach((d, i) => {
+        $("mic").add(new Option(d.label || "Microphone " + (i + 1), d.deviceId));
+      });
+    $("mic").value = previous;
+    if ($("mic").selectedIndex < 0) $("mic").value = "";
+    $("mic").onchange();
+  } catch {
+    $("mic").disabled = true;
+  }
+}
+
+async function init() {
+  if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+    try {
+      const state = await request("/api/recording/status");
+      local = Boolean(state.whisper && state.notes);
+    } catch {}
+  }
+  $("engine").textContent = local ? "Local Whisper + Qwen" : "Browser Whisper · 5 min limit";
+  $("model-status").textContent = local
+    ? "Whisper and Qwen process audio and notes on this computer."
+    : "Whisper Base runs in this browser. First use downloads the model. Excerpts are grouped by simple rules and may omit details. Use the local Mac server with Qwen for richer summaries.";
+  $("import").disabled = false;
+  if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) $("record-button").disabled = false;
+  else $("status").textContent = "Microphone unavailable. Import audio or use HTTPS.";
+}
+$("import").disabled = true;
+window.Recorder = {
+  saveNote,
+  openNote,
+  settings,
+  notes: () => saved,
+  sample,
+  redraw: route,
+  get busy() {
+    return busy;
+  },
+};
+window.addEventListener("hashchange", route);
+route();
+init();

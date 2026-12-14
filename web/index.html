@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#080c0d" />
+    <meta
+      name="description"
+      content="Capture voice notes, explore your memory and try Wingman’s assistant."
+    />
+    <title>Wingman · Record</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/assistant.css" />
+    <link rel="stylesheet" href="/vault.css" />
+    <script defer src="/assets/lucide.min.js"></script>
+    <script defer src="/wave.js"></script>
+    <script defer src="/shell.js"></script>
+    <script defer src="/planner.js"></script>
+    <script defer src="/assistant.js"></script>
+    <script defer src="/vault.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="#record"><img src="/icon.svg" alt="" />Wingman</a>
+      <nav id="nav" aria-label="Main"></nav>
+      <div class="utility">
+        <button class="icon-btn" data-action="demo" aria-label="Try a workflow" title="Try a workflow">
+          <i data-i="flask-conical"></i>
+        </button>
+        <button
+          class="icon-btn"
+          data-action="device"
+          title="Accessory and audio"
+          aria-label="Accessory and audio"
+        >
+          <i data-i="headphones"></i>
+        </button>
+        <button class="icon-btn" id="settings" data-action="settings" title="Settings" aria-label="Settings">
+          <i data-i="settings"></i>
+        </button>
+        <button id="profile" data-action="profile" aria-label="Profile">S</button>
+      </div>
+    </header>
+    <main>
+      <div id="modes" role="navigation" aria-label="Session mode">
+        <a href="#record"><i data-i="audio-lines"></i>Record</a>
+        <a href="#assistant"><i data-i="sparkles"></i>Assistant</a>
+        <a href="#copilot"><i data-i="scan-line"></i>Co-pilot</a>
+      </div>
+      <section id="record" aria-label="Recorder">
+        <div class="console">
+          <div class="stage"><canvas id="wave" aria-hidden="true"></canvas></div>
+          <h1 id="state">Ready to record</h1>
+          <div id="record-caption">Turn conversations into organised notes.</div>
+          <output id="timer" hidden>00:00</output>
+          <div class="record-actions">
+            <button id="record-button" disabled class="btn primary">
+              <i id="record-glyph" data-i="mic"></i><span id="record-label">Start recording</span>
+            </button>
+            <button id="pause" hidden class="btn"><i data-i="pause"></i>Pause</button>
+            <button id="import" class="btn" disabled><i data-i="upload"></i>Import audio</button>
+            <input type="file" id="file" accept="audio/*" hidden />
+          </div>
+          <div class="shortcut">
+            <i data-i="lock-keyhole"></i><span id="privacy-line">Only notes are saved on this device</span>
+          </div>
+          <div id="feedback" aria-live="polite">
+            <span id="status"></span> <button class="btn" id="retry" hidden>Retry</button
+            ><button class="btn" id="discard" hidden>Discard</button>
+          </div>
+        </div>
+        <footer class="rec-tools">
+          <button data-action="recording" class="tool">
+            <i data-i="mic"></i><span id="mic-label">Default microphone</span><i data-i="chevron-down"></i>
+          </button>
+          <button data-action="recording" class="tool engine">
+            <i data-i="cpu"></i><span id="engine">Browser Whisper</span>
+          </button>
+          <button class="tool" id="private-toggle" role="switch" aria-checked="false">
+            <i data-i="shield"></i>Private mode<span class="toggle-track"></span>
+          </button>
+        </footer>
+      </section>
+      <section class="page" id="assistant" hidden></section>
+      <section class="page" id="copilot" hidden></section>
+      <section class="page" id="notes" hidden>
+        <div class="page-title">
+          <h1>Notes</h1>
+          <div class="row">
+            <button class="btn" data-action="examples"><i data-i="flask-conical"></i>Sample</button
+            ><button id="new-note" class="btn primary"><i data-i="plus"></i>New note</button>
+          </div>
+        </div>
+        <div class="find">
+          <i data-i="search"></i
+          ><input
+            type="search"
+            id="search"
+            placeholder="Search notes, people and dates"
+            aria-label="Search notes"
+          />
+        </div>
+        <div id="filters"></div>
+        <p id="saved-status" role="status" class="subtle"></p>
+        <div id="saved"></div>
+        <div id="empty-notes" class="empty"></div>
+      </section>
+      <section class="page" id="memory" hidden></section>
+      <section class="page" id="activity" hidden></section>
+      <section class="page" id="reminders" hidden></section>
+    </main>
+    <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+    <dialog id="preferences" aria-label="Recording settings">
+      <div class="modal-title">
+        <h2>Recording settings</h2>
+        <button class="icon-btn" data-close aria-label="Close"><i data-i="x"></i></button>
+      </div>
+      <label
+        >Microphone<select id="mic">
+          <option value="">System default</option>
+        </select></label
+      >
+      <label class="check"><input type="checkbox" id="questions" />Save questions in notes</label>
+      <p id="model-status" class="subtle"></p>
+      <p class="subtle">
+        Record with everyone’s permission. Capture stops at 4:55. Imports can be up to five minutes and 75 MB.
+        Audio and full transcripts are temporary. Notes may include spoken excerpts.
+      </p>
+    </dialog>
+    <div id="toasts" role="status" aria-live="polite"></div>
+  </body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": null,
+  "outputDirectory": "web",
+  "functions": {
+    "api/evaluate.py": {
+      "includeFiles": "{wingman.py,memory.py,speculative_engine.py,gating.py,copilot.py,assistant_tools.py,web/demo-notes.json}",
+      "maxDuration": 15
+    }
+  }
+}

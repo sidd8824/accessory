@@ -1,18 +1,126 @@
-# Wingman Core (`accessory`)
+# Wingman
 
-Real-time **Active Conversational Co-Pilot** powered by **Speculative Retrieval**.
+Wingman is a laptop pilot for live conversational help and direct assistant requests. It searches saved notes as words arrive, prepares an answer, and waits for you to tap before speaking. Direct requests use a separate control.
 
-Unlike passive meeting recorders that summarize conversations *after* they end, Wingman listens word-by-word, detects time and topic triggers mid-sentence, pre-fetches relevant context into RAM before the speaker finishes, and whispers concise 2–5 word micro-nudges into your ear.
+## Try it offline
 
-## Project Structure
+Requires Python 3.10 or later with SQLite FTS5. The keyboard demo needs no packages, credentials, or microphone.
 
-- `memory.py` — Local SQLite + FTS5 memory vault with temporal and keyword filtering.
-- `speculative_engine.py` — Streaming token-by-token trigger extractor and speculative pre-fetcher.
-- `copilot.py` — Micro-nudge generator and low-latency audio whisper dispatcher.
-- `test_simulation.py` — End-to-end conversational stream simulator and latency benchmark.
+```sh
+python3 wingman.py --demo --quiet --trace-gate
+```
 
-## Quick Start
+1. Enter `Good morning, what was the studio budget?`. Wingman signals that an answer is ready. Enter `/reply I think it was 60,000 with 5% off`, then press Enter on an empty line. The correction comes from the note, which says ₹90,000 and 5% off.
+2. Repeat the question and enter `/reply 90,000` before tapping. The answer is withdrawn. In microphone mode the reply is evaluated before offering the answer.
+3. Ask the budget question again and press Enter on an empty line to open the offer. Then enter `/ask Draft a follow-up email to Rahul`. Wingman displays a draft from the note you opened. You can also select a note explicitly with `/use ID`.
+4. Enter `What is SQLite?`, wait for the cue, then press Enter. The demo plays back a short answer from an offline fixture and displays its source. For a memory-plus-web demo, enter `/use 5`, then ask `What is the current pricing for that model?`. The displayed pricing is fictional.
+5. Enter `/quit` when done. The demo database is temporary.
 
-```bash
+Remove `--quiet` on macOS to hear playback. Add `--tone` to request a terminal bell with the cue. Its behavior depends on your terminal settings. Wingman uses your Mac's current audio output, so select your earbuds in Sound settings before using spoken answers.
+
+## Use the Mac microphone
+
+Use a Python framework build from [python.org](https://www.python.org/downloads/macos/).
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install pyobjc-framework-AVFoundation pyobjc-framework-Speech
+.venv/bin/python launch_mic.py --demo --trace-gate
+```
+
+The launcher creates and signs a local copy of the Python app with the required microphone and Speech Recognition permission messages. Grant Wingman Mic or your terminal permission if macOS prompts. Check **System Settings → Privacy & Security → Microphone** and **Speech Recognition** if capture is unavailable. The system's speech language must support on-device recognition.
+
+Enter `/listen` to capture the other person's question. Wingman then asks you to reply aloud or wait. Press Enter after the cue for a short answer. Enter `/speak` to address Wingman directly. Each capture is started explicitly. The pilot uses separate recording windows for the two speakers.
+
+## Save notes and use web lookup
+
+```sh
+python3 wingman.py
+python3 wingman.py --web
+python3 wingman.py --web --live-web
+```
+
+The first command uses personal notes on disk. The second also enables no-key Wikipedia lookup for direct questions such as `/ask What is SQLite?`. The third allows lookups for supported public topics during conversational turns. Replace `wingman.py` with `launch_mic.py` to add the microphone controls. Web answers show source links after a tap. If a sourced answer is too long for a short nudge, use `/read` after opening it to hear the full answer.
+
+For current information such as model pricing, set `TAVILY_API_KEY` in your local shell environment and run:
+
+```sh
+python3 wingman.py --web --web-provider tavily
+```
+
+Add `--live-web` to allow supported public questions during a conversation. Mark a public model ID when adding a note to allow follow-ups such as “What is the current pricing for that model?” Use `/ask Search the web for <public query>` to submit a query explicitly. Conversational lookups send only recognized public topic names or supported public model IDs. Explicit searches send the query you supply. The Tavily adapter returns the provider's summary and source links. Check those links for consequential or time-sensitive information.
+
+Use `/add` to save a note and optional source, `/notes` to list them, `/use ID` to choose one for a follow-up, and `/delete ID` to remove it. Enter `/use` by itself to switch back to the current conversational context. The default Mac database is `~/Library/Application Support/Wingman/notes.db`. Use `--db PATH` to open a particular database, including a vault from the legacy CLI. Back up the database if you need to keep copies of your notes. The pilot keeps live audio and temporary transcripts out of persistent storage.
+
+## Verify and measure
+
+```sh
+python3 -m unittest discover -v
 python3 test_simulation.py
 ```
+
+The tests use fixtures and mocked audio or network interfaces. The simulator reports local retrieval latency and simulated lead time before the last word. Microphone recognition, reply timing, and the start of audible playback need separate measurements on the target Mac and earbuds.
+
+Live coaching uses English rules for supported facts such as amounts, discounts, dates, times, and named choices. Web lookup, email drafts, and tap-to-hear are available in the pilot. The email tool creates a reviewable draft. Sending messages, placing orders, and model fine-tuning are future work.
+
+## Browser workspace
+
+```sh
+python3 serve_web.py
+```
+
+The flask icon opens **Try a workflow**. Start with **Review a planning session**. Expand the sample note, draft an email from selected points, then open Activity to inspect the timeline. No credentials are needed.
+
+- **Assistant** supports guided sample requests and follow-ups. Use Examples to test nine simulated connections, a failed lookup, a two-source comparison or a draft approval. Only browser data and settings change. The assistant uses patterns and fixtures. It cannot access real accounts, navigate a phone or take external actions.
+- **Memory** searches notes and manages linked facts, people, preferences, sources and previous versions. The example library is temporary. Resolve a disputed budget to see how conflicting values pause recall.
+- **Co-pilot** simulates partial speech with typed turns. Watch a tentative match change, then tap to reveal a cue. General answers are optional and use examples.
+- **Reminders** supports lead times, focus periods, snoozing and deadline recovery. Alerts need a visible, active page and may run late. An extension request opens a draft for review.
+- **Settings** covers voice, recording, device previews, permissions, privacy, export and deletion. Voice identity and accessory pairing are simulated. Browser dictation and spoken approvals may use a remote speech service. Approvals only affect simulations. Spoken output uses the current audio output.
+- **Private mode** keeps new notes and assistant activity temporary. Existing saved data remains on the device and can still be visible. Preferences persist. Drafts created in ordinary mode retain their own copy of selected note text in Activity after a note is deleted.
+
+For a repeatable browser check, start the local server and run the following in another terminal with Node.js and Chrome installed. This uses a temporary dependency directory and an isolated browser profile. Speech approval results are simulated.
+
+```sh
+CHECK_DIR=$(mktemp -d)
+npm install --prefix "$CHECK_DIR" playwright-core
+NODE_PATH="$CHECK_DIR/node_modules" node tests/frontend.cjs
+```
+
+Open [Record](http://127.0.0.1:8000) and allow the microphone, or import a browser-decodable audio clip (up to five minutes, 75 MB). Space starts and stops capture. The recorder stops at 4:55. Get permission from everyone first. Use recording settings to select a microphone or opt into a separate Questions section.
+
+[Notes](http://127.0.0.1:8000/#notes) opens after processing and saves automatically. Search, filter, expand, edit or delete individual items. Browser storage is unencrypted, scoped to the browser profile and site origin, and separate from the CLI vault. Clearing site data removes it. New entries have no audio or transcript archive. Notes can include verbatim excerpts, particularly for short recordings. Older entries keep their original audio and transcript until the note is deleted. Failed processing keeps audio in the tab for Retry or Discard.
+
+**Local Mac mode** uses whisper.cpp and Ollama when both are ready at page load. The default binary and model are read from `~/.cache/wingman`. Override with `WINGMAN_WHISPER_CLI` and `WINGMAN_WHISPER_MODEL`. Start [Ollama](https://ollama.com/download/mac), run `ollama pull qwen3:4b` and reload. Look for “Local Whisper + Qwen” in the footer. These notes can include decisions, action items, schedules, questions and suggested corrections. Confirm details before relying on them. No calendar actions run.
+
+**Browser mode** runs on the hosted site or when the local pair is unavailable. It downloads Transformers.js from jsDelivr and multilingual Whisper Base weights from Hugging Face on first use. The browser needs network access for these assets and enough RAM for WebAssembly inference. The recorder processes audio on the device. Simple rules select up to twelve short excerpts and flag likely actions, decisions, commands, dates and optional questions. Expect omissions, especially with mixed languages, names and poor punctuation. This mode does not run Qwen. The setting controls the Questions section, not redaction of spoken questions.
+
+If you are using the CLI installed in the Wingman cache, start it in a separate Terminal window:
+
+```sh
+OLLAMA_HOST=127.0.0.1:11434 ~/.cache/wingman/ollama/ollama serve
+```
+
+In another window, run `~/.cache/wingman/ollama/ollama pull qwen3:4b` if the model has not been downloaded, then run `python3 serve_web.py` from this repo.
+
+The earlier conversation demo is available at [localhost:8000/workspace/](http://127.0.0.1:8000/workspace/). Pick **Budget agreement** and click **Run turn** to see the memory match, its measured lookup time, and Wingman's correction decision. Click **Hear answer** to open the result. Switch to **Ask Wingman**, check the selected source, and enter “Draft a follow-up email to Rahul.” The **Web lookup** example uses a fixture by default. Switch the setting to **Wikipedia · live** for a real lookup.
+
+The browser demo evaluates one submitted turn at a time and shows what the lookup found. Use the native Mac pilot to test recognition and retrieval as speech arrives. Browser microphone input is available on localhost in supported browsers and may use an online speech service.
+
+### Vercel preview
+
+Deploy from the repository root so the static `web/` folder and the Python `api/evaluate.py` function ship together:
+
+```sh
+npx vercel login
+npx vercel
+```
+
+For Git deployment, include the new web and Python files in the pushed branch. Import the repository into Vercel with the repository root as Root Directory and use the checked-in `vercel.json` settings (Other framework, static output `web`, no frontend build). No keys are required. Open the assigned HTTPS domain to use Record and Notes. Test a short public clip first. A preview domain, production domain and localhost each have separate notes. The Mac server is not exposed.
+
+On Vercel, open `/workspace/` for the separate conversation demo. The deployed workspace uses built-in sample notes. Its API rejects custom notes, and it sends typed turns to the server for evaluation. Use fictional or public text. The localhost server supports custom notes saved in that browser, and the Mac pilot keeps its own vault on the device. No API credentials are needed for sample answers or Wikipedia lookup.
+
+## Pilot evaluation
+
+Start with opt-in pairs and test three separate scenarios: recall while speaking, a public lookup on request, and a follow-up draft from a reviewed note. Run one end-to-end session that connects all three. Compare the recall trial with a single lookup after the question ends. Record whether the cue arrived before the conversation moved on, whether the fact and source were right, and whether the participant would use it again. Record cue errors and missed cues alongside timing. The browser lookup timings measure search work only. Use the Mac and target earbuds to measure time from the end of a question to audible output.
+
+Include conflicting and outdated notes, unavailable dates, and incorrect units in the trial. Wingman stays quiet for conflicting top matches, and relative date filters operate on the saved note date. Keep web lookup optional and the action path draft-only while evaluating whether the cue and the draft each save time.
