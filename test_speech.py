@@ -5,6 +5,7 @@ from unittest.mock import patch
 import wave
 
 import speech
+from speech_benchmark import words, word_errors
 
 
 def wav(seconds=1, sample=1000):
@@ -68,3 +69,8 @@ class SpeechTests(unittest.TestCase):
         line = speech.decode(data,5000,3000)[0]
         self.assertEqual((line["start_ms"],line["end_ms"]), (5000,8000))
         self.assertIn("Weak speech recognition",line["warnings"])
+
+    def test_error_metric_keeps_accents_and_script(self):
+        self.assertEqual(word_errors(words("कल Friday!"), words("कल friday")), 0)
+        self.assertEqual(word_errors(words("कल Friday"), words("कल Thursday")), 1)
+        self.assertEqual(word_errors([], words("unexpected speech")), 2)
