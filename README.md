@@ -4,7 +4,7 @@
 
 Wingman starts as software on a laptop. The long-term goal is a phone app paired with a lightweight, open-ear accessory. The phone will manage memory, permissions and connected services. The accessory will let you request a private cue or speak to Wingman without reaching for a screen.
 
-**Current stage** · Working recorder and local recall pilot, with an interactive web prototype for the wider assistant. Our first priority is accurate notes from English, Hindi and mixed Hindi–English conversations.
+**Current stage** · Mac-backed recorder and read-only personal assistant, with simulations for external actions. See the [agent test guide and limitations](docs/agent-pilot.md). Our first priority is accurate notes from English, Hindi and mixed Hindi–English conversations.
 
 [Try the web app](#browser-workspace) · [Run the offline pilot](#try-it-offline) · [Roadmap](#roadmap) · [Research](docs/research/README.md) · [Vercel setup](#vercel-preview)
 
@@ -23,10 +23,10 @@ The prototype lets you explore this workflow with sample data. It cannot send a 
 | Area | Available now | Still planned |
 | --- | --- | --- |
 | Recording and notes | Record or import audio, transcribe with Whisper, auto-save editable notes, search and filter. Local Mac mode adds structured extraction with Qwen. | Reliable code-switching, speaker attribution and stronger checks for names, amounts and deadlines. |
-| Live co-pilot | The Python pilot searches SQLite during a turn and rechecks the complete question. The browser simulates streaming with typed examples. | Continuous multi-speaker input, measured cue timing and private earbud routing. |
+| Live co-pilot | The Python pilot searches SQLite during a turn and rechecks the complete question. The browser also checks rolling Mac captions against saved notes and offers expiring, tap-only cues. | Continuous multi-speaker input, measured cue timing and private earbud routing. |
 | Memory | Local keyword retrieval, sources and date filters in Python. The browser demonstrates linked facts, revisions and conflict review. | One per-user vault with dated fact history, semantic search and synchronized corrections. |
-| Assistant and activity | Guided follow-ups, editable drafts, simulated permissions, approvals and searchable task history. The CLI supports optional sourced web lookup. | Real account connections, verified actions, recovery after interruptions and device-backed approval. |
-| Reminders | In-page alerts, snoozing, focus periods and deadline-specific rules. Missed deadlines can lead to a draft. | Reliable background delivery and coordination across devices. |
+| Assistant and activity | Scoped source retrieval, follow-ups, plain-text email import, draft download, Wikipedia lookup, simulated approvals and searchable activity. | Real account connections, verified actions, recovery after interruptions and device-backed approval. |
+| Reminders | In-page alerts, snoozing, timed focus, named rules and reviewable suggestions from notes and repeated choices. Missed deadlines can lead to a draft. | Reliable background delivery and coordination across devices. |
 | Voice and accessory | Spoken output, optional browser dictation and simulated owner verification and pairing. | Enrolled-speaker recognition, native phone controls and wearable hardware. |
 
 ## Planned workflow
@@ -112,11 +112,11 @@ python3 serve_web.py
 
 Open [Wingman](http://127.0.0.1:8000/) in your browser. The flask icon opens **Try a workflow**. Start with **Review a planning session**. Expand the sample note, draft an email from selected points, then open Activity to inspect the timeline. No credentials are needed.
 
-- **Assistant** supports guided sample requests and follow-ups. Use Examples to test nine simulated connections, a failed lookup, a two-source comparison or a draft approval. Only browser data and settings change. The assistant uses patterns and fixtures. It cannot access real accounts, navigate a phone or take external actions.
+- **Assistant → Choose sources** starts a personal session on localhost or a paired Mac. Choose a note, eligible notes and Memory, or session files. Ask about a date or topic, inspect Sources and checks and draft a follow-up. The separate Wikipedia control sends only the approved title. Use Examples to test nine simulated connections, a failed lookup, a two-source comparison or a draft approval. The examples use patterns and fixtures. It cannot access real accounts, navigate a phone or take external actions.
 - **Memory** searches notes and manages linked facts, people, preferences, sources and previous versions. The example library is temporary. Resolve a disputed budget to see how conflicting values pause recall.
-- **Co-pilot** simulates partial speech with typed turns. Watch a tentative match change, then tap to reveal a cue. General answers are optional and use examples.
+- **Co-pilot** includes practice turns. Enable live captions in recording settings to test personal cues during a Mac recording. Watch a tentative match change, then tap to reveal a cue. General answers are optional and use examples.
 - **Reminders** supports lead times, focus periods, snoozing and deadline recovery. Alerts need a visible, active page and may run late. An extension request opens a draft for review.
-- **Settings** covers voice, recording, device previews, permissions, privacy, export and deletion. Voice identity and accessory pairing are simulated. Browser dictation and spoken approvals may use a remote speech service. Approvals only affect simulations. Spoken output uses the current audio output.
+- **Settings** covers voice, recording, device previews, permissions, privacy, export and deletion. Voice identity and accessory pairing are simulated. Paired dictation uses Mac Whisper. Unpaired dictation and simulated spoken approvals may use a remote speech service. Approvals only affect simulations. Spoken output uses the current audio output.
 - **Private mode** keeps new notes and assistant activity temporary. Existing saved data remains on the device and can still be visible. Preferences persist. Drafts created in ordinary mode retain their own copy of selected note text in Activity after a note is deleted.
 
 For a repeatable browser check, start the local server and run the following in another terminal with Node.js and Chrome installed. This uses a temporary dependency directory and an isolated browser profile. Speech approval results are simulated.
@@ -238,7 +238,7 @@ Open https://accessory-five.vercel.app in Chrome and choose Settings → Mac bac
 - On this Mac paste the contents of `~/.cache/wingman/tunnel/direct.txt` and allow local network access.
 - On a different device use `~/.cache/wingman/tunnel/pair.txt` only when available.
   Audio and transcripts then travel through Cloudflare. Quick Tunnel DNS and availability vary.
-- Treat both codes like passwords. They grant access to speech and note generation.
+- Treat both codes like passwords. They grant access to speech, note generation and the read-only agent API.
   Disconnect in Settings to forget the code in this tab. Stop the launcher with
   Ctrl+C to revoke access. Restarting generates new codes.
 - Keep the Mac awake. The browser stores notes locally. Pairing does not sync
