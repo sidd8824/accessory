@@ -43,8 +43,78 @@ function time(ms) {
   return [Math.floor(seconds / 60), seconds % 60].map((v) => String(v).padStart(2, "0")).join(":");
 }
 
+const macKey = "wingman.mac.session";
+let mac = "";
+function parseMac(code) {
+  if (!/^[a-z0-9-]{1,63}\.[A-Za-z0-9_-]{43}$/.test(code))
+    throw new Error("Paste the full code from pair.txt.");
+  const [host, token] = code.split(".");
+  return { url: "https://" + host + ".trycloudflare.com", token };
+}
+async function macFetch(code, path, options) {
+  const { url, token } = parseMac(code);
+  try {
+    return await fetch(url + path, {
+      ...options,
+      redirect: "error",
+      credentials: "omit",
+      cache: "no-store",
+      signal: AbortSignal.timeout(options ? 180000 : 15000),
+      headers: { ...options?.headers, Authorization: "Bearer " + token },
+    });
+  } catch {
+    throw new Error("Mac unreachable. Check the tunnel and pair again in Settings.");
+  }
+}
+async function probeMac(code) {
+  const response = await macFetch(code, "/api/recording/status");
+  if (response.status === 401) throw new Error("Code expired. Use the current pair.txt.");
+  const state = await response.json().catch(() => ({}));
+  if (!response.ok || !state.whisper || !Object.keys(state.models || {}).length)
+    throw new Error("Whisper unavailable. Check the Mac server.");
+  return { ...state, remote: true };
+}
+function pairMac() {
+  if (busy) return WM.toast("Finish or discard the recording first.");
+  WM.form(
+    "Mac backend",
+    `<p class="subtle">Audio and transcripts travel via Cloudflare to your Mac. Notes stay in this browser. Pair only with your own code. This tab remembers it until disconnected or closed.</p>
+    <label>Mac pairing code<input type="password" autocomplete="off" name="code" placeholder="${mac ? "Leave blank to retest" : "Paste from pair.txt"}"></label>
+    <p id="mac-info" role="status">${mac ? "Paired · " + $("engine").textContent : "Using browser processing"}</p>
+    ${mac ? '<button type="button" class="btn" id="unpair">Disconnect Mac</button>' : ""}`,
+    mac ? "Test or replace connection" : "Connect Mac",
+    async ({ code }) => {
+      const info = $("mac-info"),
+        button = $("wm-form").querySelector("[type=submit]");
+      button.disabled = true;
+      info.textContent = "Checking Mac…";
+      try {
+        const next = code.trim() || mac;
+        const state = await probeMac(next);
+        if (!info.isConnected || busy) return;
+        sessionStorage.setItem(macKey, next);
+        mac = next;
+        SpeechPilot.configure(state);
+        WM.close();
+        WM.toast($("engine").textContent + " connected");
+      } catch (e) {
+        info.textContent = e.message;
+      } finally {
+        button.disabled = false;
+      }
+    },
+  );
+  if (mac)
+    $("unpair").onclick = () => {
+      sessionStorage.removeItem(macKey);
+      mac = "";
+      SpeechPilot.configure({});
+      WM.close();
+      WM.toast("Mac disconnected");
+    };
+}
 async function request(path, options) {
-  const response = await fetch(path, options);
+  const response = mac ? await macFetch(mac, path, options) : await fetch(path, options);
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || "The local recording server is unavailable.");
   return result;
@@ -678,7 +748,9 @@ async function processAudio() {
       if (opts.model) {
         $("status").textContent = opts.speakers
           ? "Transcribing and estimating speakers…"
-          : "Transcribing locally…";
+          : mac
+            ? "Transcribing on Mac…"
+            : "Transcribing locally…";
         report = await SpeechPilot.run(pcm, opts);
       } else {
         $("status").textContent = "Preparing Whisper · First use downloads the model…";
@@ -886,6 +958,17 @@ async function init() {
       state = await request("/api/recording/status");
     } catch {}
   }
+  if (location.origin === "https://accessory-five.vercel.app") {
+    try {
+      const code = sessionStorage.getItem(macKey);
+      if (code) {
+        state = await probeMac(code);
+        mac = code;
+      }
+    } catch {
+      WM.toast("Mac offline. Using browser Whisper. Reconnect in Settings.");
+    }
+  }
   SpeechPilot.configure(state);
   $("import").disabled = false;
   if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) $("record-button").disabled = false;
@@ -893,6 +976,7 @@ async function init() {
 }
 $("import").disabled = true;
 window.Recorder = {
+  pairMac,
   saveNote,
   openNote,
   settings,

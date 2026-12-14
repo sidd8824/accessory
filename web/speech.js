@@ -19,10 +19,11 @@ window.SpeechPilot = (() => {
     by("speech-language").querySelector('[value="mixed"]').disabled = !choices.length;
     by("speech-language").value = "auto";
     by("model-status").textContent = choices.length
-      ? "Local processing. Mixed language rechecks short sections and may retry with another installed model. Speaker labels are estimates, not identity checks."
+      ? (status.remote ? "Audio sent via Cloudflare to your Mac. " : "Local processing. ") +
+        "Mixed language rechecks short sections and may retry with another installed model. Speaker labels are estimates, not identity checks."
       : "Whisper Base runs in this browser. First use downloads the model. Mixed language, speaker estimates and live preview require the local server.";
     by("engine").textContent = choices.length
-      ? "Local Whisper" + (status.notes ? " + Qwen" : " · Highlights")
+      ? (status.remote ? "Mac Whisper" : "Local Whisper") + (status.notes ? " + Qwen" : " · Highlights")
       : "Browser Whisper · 5 min limit";
   }
   function options() {
@@ -31,7 +32,7 @@ window.SpeechPilot = (() => {
       language: by("speech-language").value,
       speakers: state.speakers && by("speech-speakers").checked,
       review: by("speech-review").checked,
-      captions: by("speech-live").checked,
+      captions: !!state.models && by("speech-live").checked,
       notes: state.notes,
     };
   }

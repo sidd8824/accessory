@@ -233,8 +233,13 @@ window.WM = (() => {
           },
         );
         break;
+      case "mac":
+        return Recorder.pairMac();
       case "settings":
         list("Settings", [
+          ...(location.origin === "https://accessory-five.vercel.app"
+            ? [["laptop", "Mac backend", "Pair, test or disconnect your Mac", "mac"]]
+            : []),
           ["flask-conical", "Try a workflow", "Explore features with sample data", "demo"],
           ["mic", "Recording", "Microphone, transcription and questions", "recording"],
           ["volume-2", "Voice & conversation", "Speech, interruptions and live answers", "speech"],
