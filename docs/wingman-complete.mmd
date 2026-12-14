@@ -1,0 +1,111 @@
+flowchart TD
+    Start(["01 · Session, direct request or background event"])
+    Start --> Voice["Voice with consent<br/>Detect speech and speaker turns<br/>Transcribe across languages"]
+    Start --> Text["Typed request or follow-up<br/>Restore the selected task,<br/>thread or document"]
+    Start --> Event["Background event<br/>Deadline, task update,<br/>connection or device change"]
+    Voice --> Temp["Temporary working memory<br/>Track timing, revisions and uncertain words"]
+    Text --> Temp
+    Temp --> Fetch["Prefetch as stable words arrive<br/>Search local notes by person,<br/>project, keywords and date"]
+    Temp --> Intent["Read context in parallel<br/>Who spoke? Who was addressed?<br/>Question, decision, rule or request?"]
+    Fetch --> Check["02 · Recheck the complete thought<br/>Drop stale matches and resolve references<br/>Check source dates, revisions and conflicts"]
+    Intent --> Check
+    Check --> Split["Start every relevant path independently<br/>A pending approval never blocks notes"]
+
+    subgraph Live["03A · Live co-pilot"]
+        Need{"Is a cue useful?"}
+        Need -->|Correct reply or no need| Quiet["Stay quiet"]
+        Need -->|Hesitation or likely mistake| Kind{"Source needed?"}
+        Kind -->|Personal| Local["Check the current fact<br/>against the question"]
+        Kind -->|Public| Public["General answers must be on<br/>Check a public source"]
+        Local --> Solid{"Reliable and relevant?"}
+        Public --> Solid
+        Solid -->|No or disputed| Quiet
+        Solid -->|Yes| Offer["Offer a subtle signal<br/>Wait for an intentional tap"]
+        Offer --> Valid{"Tapped in time and<br/>still correct?"}
+        Valid -->|No| Drop["Withdraw the offer"]
+        Valid -->|Yes| Reveal["Prepare a 2–5 word cue<br/>with its source"]
+    end
+
+    subgraph Notes["03B · Notes and memory"]
+        Worth{"Useful information?"}
+        Worth -->|Filler| Release["Release temporary content"]
+        Worth -->|Yes| Extract["Extract topic, decisions,<br/>owners, actions and dates<br/>Include questions if enabled"]
+        Extract --> Verify["Check each claim against speech<br/>Review names, amounts, units,<br/>negation and speaker attribution"]
+        Verify --> Evidence{"Supported by evidence?"}
+        Evidence -->|Uncertain| Flag["Flag for review<br/>Exclude from factual recall"]
+        Evidence -->|Yes| Compare["Compare with dated facts<br/>Link duplicates and preserve<br/>confirmed changes as versions"]
+        Compare --> Conflict{"Unresolved conflict?"}
+        Conflict -->|Yes| Flag
+        Conflict -->|No| Fact["Stage facts and relationships<br/>Keep effective and recorded dates"]
+        Fact --> Summary["Build topic summaries<br/>Combine into a dated episode<br/>Keep questions and decisions distinct"]
+        Flag --> Summary
+        Summary --> Save{"Saving enabled?"}
+        Save -->|No| Preview["Temporary preview only"]
+        Preview --> Release
+        Save -->|Yes| Vault["Auto-save expandable notes<br/>Refresh keyword and semantic indexes<br/>Discard audio and transcript"]
+        Vault --> Edit["Edits or deletion invalidate<br/>dependent cues, indexes and drafts"]
+    end
+
+    subgraph Act["03C · Direct assistant"]
+        Scope["Resolve intent and session references<br/>Retrieve the selected evidence"]
+        Scope --> Ready{"Clear goal and access?"}
+        Ready -->|No| Pause["Explain the blocker<br/>Save progress and wait"]
+        Pause -->|Clarified or restored| Scope
+        Ready -->|Yes| Plan["Select trusted skills and tools<br/>Check access and review the plan"]
+        Plan --> Run["Read approved sources<br/>Analyze and prepare result"]
+        Run --> Critic{"Facts, scope and<br/>completeness pass?"}
+        Critic -->|One revision| Plan
+        Critic -->|Still uncertain| Pause
+        Critic -->|Yes| Effect{"External change?"}
+        Effect -->|No| Answer["Return sourced answer<br/>or editable draft"]
+        Effect -->|Yes| Prompt["Read back recipient and exact effect<br/>Ask for explicit confirmation"]
+        Prompt --> Approval{"Valid owner approval?"}
+        Approval -->|No| Cancel["Cancel or decline"]
+        Approval -->|Unclear or expired| Pause
+        Approval -->|Yes| Execute["Recheck unchanged request<br/>Record operation ID and execute"]
+        Execute --> Result{"Provider result known?"}
+        Result -->|No| Reconcile["Check receipt before retrying<br/>Keep unresolved delivery visible"]
+        Result -->|Yes| History["Log result, uncertainty or cancellation<br/>in searchable Activity"]
+        Reconcile --> History
+        Answer --> History
+        Cancel --> History
+    end
+
+    Split --> Need
+    Split --> Worth
+    Split --> Scope
+    Event --> Monitor["Local monitor and scheduler<br/>Check connectivity, audio route, access,<br/>deadlines, focus and snoozes"]
+    Monitor -->|Due or missed task| Discover
+    Monitor -->|Offline warning or failure| Talk
+    Vault --> Discover
+    Pause -->|Cancelled| Cancel
+    History --> Discover
+    Discover["04 · Look for useful next steps<br/>Check commitments, goals and repeated patterns<br/>Avoid dismissed suggestions and interruptions"]
+    Discover --> OfferHelp{"Timely and useful?"}
+    OfferHelp -->|No| Defer["Defer or dismiss"]
+    OfferHelp -->|Yes| Suggest["Suggest a reminder, preference or draft<br/>A missed deadline never authorizes sending"]
+    Reveal --> Talk
+    Pause -->|Needs input| Talk
+    History --> Talk
+    Suggest --> Talk
+    Talk["05 · Choose when and how to respond<br/>Respect focus, speaking mode and audio route<br/>Use local alerts if services are unavailable"]
+    Talk --> Output["Speak, show in app or defer<br/>Brief progress when useful, verified completion<br/>Repeat a blocker at most once"]
+    Output --> Reply{"User response?"}
+    Reply -->|No reply| Wait["Leave pending or expire<br/>Never assume consent"]
+    Reply -->|Correction or feedback| Learn["06 · Learn from outcomes<br/>Propose repeated patterns for review<br/>Apply explicit rules with scope and expiry"]
+    Reply -->|New request or approval| Resume["Resume the matching task or next turn<br/>Changed details require fresh approval"]
+    Reply -->|Explicit preference| Learn
+    Learn --> Next(["Next turn uses updated context"])
+    Resume --> Next
+    Edit --> Next
+
+    classDef core fill:#123b36,color:#ecfff8,stroke:#28796b
+    classDef cue fill:#e0f5fe,color:#143650,stroke:#509cc5
+    classDef note fill:#ddf7ee,color:#123b36,stroke:#3b967f
+    classDef action fill:#eee8ff,color:#392d68,stroke:#9986cf
+    classDef warn fill:#fff2d9,color:#653d0a,stroke:#ca9231
+    class Start,Check,Split,Discover,Talk,Learn,Next core
+    class Need,Kind,Local,Public,Solid,Offer,Valid,Reveal cue
+    class Worth,Extract,Verify,Evidence,Compare,Conflict,Fact,Summary,Save,Vault,Edit note
+    class Scope,Ready,Plan,Run,Critic,Effect,Answer,Prompt,Approval,Execute,Result,History action
+    class Pause,Flag,Reconcile,Monitor,Wait warn
