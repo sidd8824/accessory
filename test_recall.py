@@ -1,5 +1,6 @@
 import sqlite3
 import unittest
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -33,7 +34,7 @@ class RecallTests(unittest.TestCase):
 
     def test_migrates_existing_note_and_keeps_fts_consistent_on_delete(self):
         legacy = self.path.with_name("legacy.db")
-        with sqlite3.connect(legacy) as conn:
+        with closing(sqlite3.connect(legacy)) as conn, conn:
             conn.executescript("""
                 CREATE TABLE notes (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -59,7 +60,7 @@ class RecallTests(unittest.TestCase):
         self.assertFalse(migrated.delete_note(7))
         self.assertEqual(migrated.speculative_query(["newsletter"]), [])
         self.assertEqual(migrated.speculative_query(["files"])[0]["id"], note_id)
-        with sqlite3.connect(legacy) as conn:
+        with closing(sqlite3.connect(legacy)) as conn, conn:
             conn.execute("INSERT INTO notes_fts(notes_fts, rank) VALUES ('integrity-check', 1)")
 
     def test_temporal_filter_invalidates_prefetch_on_final_token(self):
