@@ -88,6 +88,23 @@ const assert = require("node:assert/strict");
     assert.match(await ask("Summarize this"), /robotics lab/);
     await p.waitForSelector("[data-wa=sources]");
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    await p.click("[data-wa=new]");
+    await ask("Remember that the supplier quoted ₹52,000. Our approved budget is still ₹45,000.");
+    await p.click("[data-wa=openNote]");
+    await p.locator('#saved details[open] [aria-label="Ask about this note"]').first().click();
+    await p.click("#agent-scope button");
+    assert.match(await ask("Compare the quote and budget"), /7,000 above budget/);
+    await p.click("[data-wa=new]");
+    await p.evaluate(() => Assistant.draftNote(Recorder.notes()[0], "Mira", "Review the quote."));
+    await p.click("[data-wa=propose]");
+    await p.click("[data-wa=allow]");
+    await p.evaluate(() => {
+      const notes = Recorder.loadNotes();
+      notes.shift();
+      localStorage.setItem("wingman.saved-recording-notes", JSON.stringify(notes));
+    });
+    await p.click("[data-wa=approve]");
+    assert.match(await p.locator(".wa-turn").last().innerText(), /Source changed/);
     assert.deepEqual(errors, []);
     console.log("Agent scope, follow-up, draft invalidation, email and focus passed.");
   } finally {

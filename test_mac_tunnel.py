@@ -28,6 +28,9 @@ class GatewayTests(unittest.TestCase):
     def test_scope(self):
         self.assertEqual(self.call("OPTIONS", token=""), 204)
         self.assertEqual(self.call(token="bad"), 401)
+        self.assertEqual(self.call("OPTIONS", "/api/agent", token=""), 204)
+        self.assertEqual(self.call("POST", "/api/agent", token="bad"), 401)
+        self.assertEqual(self.call("GET", "/api/agent"), 405)
         self.assertEqual(self.call(origin="https://example.org"), 403)
         self.assertEqual(self.call("POST", "/api/evaluate"), 404)
         self.assertEqual(self.call(path="/"), 404)
