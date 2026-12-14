@@ -87,13 +87,15 @@
         text: item.text,
         source: sources.map((s) => s.label).join(" · "),
         tags: [...item.labels, ...related(record, records).map((r) => r.current[0].title)],
-        blocked: contested(record) || !sources.length,
+        blocked: contested(record) || !sources.length || !!item.uncertain,
+        revision: item.at,
       });
     }
     for (const note of notes) {
       for (const [index, item] of note.items.entries()) {
         const text = noteText(item);
         if (
+          item.uncertain ||
           !text ||
           /question|command|suggested transcript/i.test(item.kind) ||
           /\?$/.test(item.text?.trim())
@@ -102,6 +104,7 @@
         rows.push({
           id: "note:" + note.id + "/" + index,
           note: note.id,
+          revision: note.created,
           excerpt: item.text,
           title: item.title || note.title,
           text,
@@ -236,6 +239,7 @@
       if (wm().prefs().private) return wm().toast("Private mode is on. Changes weren’t saved.");
       try {
         if (wm().set(memoryKey, next) === false) throw Error();
+        clearLive();
       } catch {
         return wm().toast("Couldn’t save memory in this browser.");
       }
@@ -715,6 +719,143 @@
     const parts = text.split(/\s+/);
     return parts.length > 5 ? parts.slice(0, 5).join(" ") + "…" : text;
   }
+
+  // Recorder previews are rolling replacements. Never mix them with the example library.
+  let staged, turn, delay, expiry;
+  function clearLive() {
+    clearTimeout(delay);
+    clearTimeout(expiry);
+    staged = turn = null;
+    byId("live-cue")?.remove();
+  }
+  function liveAllowed() {
+    const prefs = wm().prefs();
+    return !prefs.private && !(prefs.focusUntil > Date.now());
+  }
+  function liveMatches(query, partial = false) {
+    const records = saved(),
+      notes = wm().notes();
+    const revision = partial || staged ? JSON.stringify([records, notes]) : null;
+    const terms = words(query);
+    // A full match must include every stable term. Reuse the shortlist only for
+    // extensions of the same request against the same revision of both stores.
+    const reuse = staged?.revision === revision && staged.terms.every((word) => terms.includes(word));
+    const rows = reuse ? staged.rows : personalRows(records, notes);
+    const matches = ranked(query, rows, true).map(({ row }) => row);
+    if (partial) staged = { revision, terms, rows: matches };
+    return matches;
+  }
+
+  const unsure =
+    /\b(?:um+|uh+|hmm+|not sure|maybe|can[’']?t (?:recall|remember)|i think|forgot|don[’']?t know)\b/i;
+  function liveAnswer(question, reply) {
+    if (!liveAllowed()) return;
+    const rows = liveMatches(question);
+    if (
+      !rows.length ||
+      rows.some(
+        (r) =>
+          r.blocked ||
+          /\b(?:maybe|unconfirmed|tentative|either|undecided|uncertain|possibly|not|cancelled|needs review)\b/i.test(
+            r.text,
+          ),
+      )
+    )
+      return;
+    // A title bonus or repeated copies must never outvote a conflicting source.
+    if (new Set(rows.map((r) => valueKey(r.text))).size !== 1) return;
+    const row = rows[0];
+    const text = (row.excerpt || row.text).trim();
+    const money = question.match(/\b(?:budget|price|cost|fee|amount)\b/i)?.[0];
+    let cue = shortCue(row);
+    if (money) {
+      const values = text
+        .replace(/\d+(?:\.\d+)?\s*(?:%|percent)/gi, "")
+        .match(/[₹$£€]?\d[\d,]*(?:\.\d+)?k?\b/gi);
+      if (values?.length !== 1 || /\b(?:million|billion|lakh|crore|thousand)\b/i.test(text + " " + reply))
+        return;
+      cue = money + " " + values[0].replace(/,$/, "");
+    }
+    if (cue.endsWith("…")) return;
+    if (reply) {
+      const expected = amount(cue),
+        actual = amount(reply);
+      if (money && (reply.replace(/\d+(?:\.\d+)?\s*(?:%|percent)/gi, "").match(/\d[\d,.]*/g) || []).length > 1)
+        return;
+      if (normalize(reply).includes(valueKey(cue)) || (expected !== null && actual === expected)) return;
+      if (money && actual !== null && expected !== null && actual !== expected) cue = "Correction · " + cue;
+      else if (!unsure.test(reply)) return;
+    }
+    if (cue.split(/\s+/).length === 1) cue = words(question).at(-1) + " · " + cue;
+    return { row, cue };
+  }
+
+  function offerLive(active) {
+    if (turn !== active) return;
+    if (Date.now() >= active.until) return clearLive();
+    const answer = liveAnswer(active.question, active.reply);
+    staged = null;
+    const anchor = byId("live-words");
+    if (!answer || !anchor) return clearLive();
+    const box = document.createElement("div");
+    box.id = "live-cue";
+    box.setAttribute("aria-live", "polite");
+    const tap = document.createElement("button");
+    tap.type = "button";
+    tap.className = "btn";
+    tap.textContent = "Show cue";
+    tap.onclick = () => {
+      if (turn !== active) return;
+      if (
+        Date.now() >= active.until ||
+        JSON.stringify(liveAnswer(active.question, active.reply)) !== JSON.stringify(answer)
+      )
+        return clearLive();
+      const citation = document.createElement("small");
+      const { title, source } = answer.row;
+      citation.textContent =
+        source.startsWith(title + " · ") || source === title ? source : title + " · " + source;
+      turn = { input: active.input, until: active.until };
+      box.replaceChildren(answer.cue, citation);
+    };
+    anchor.after(box);
+    box.append(tap);
+  }
+
+  function updateLive(text, final = false) {
+    const input = normalize(text).slice(-500);
+    if (!liveAllowed() || (!input && final)) return clearLive();
+    const previous = turn && Date.now() < turn.until ? turn : null;
+    if (final && previous?.input === input) return;
+    const parts = input.split(/\?\s*/);
+    const question = finalClause(parts.length > 1 ? parts.at(-2) : input)
+      .split(/[.!]\s+/)
+      .pop()
+      .trim();
+    const request = /^(?:what|when|how|which|who|where|remind|tell)\b/i.test(question);
+    const query = request ? question : previous?.question;
+    const reply = request ? (parts.length > 1 ? parts.at(-1) : "") : input;
+    const cache = staged;
+    clearLive();
+    if (!query || !words(query).length || (!request && parts.length > 1)) return;
+    staged = cache;
+    const until = request ? Date.now() + 15000 : previous.until;
+    expiry = setTimeout(clearLive, until - Date.now());
+    if (!final) {
+      // The onset of a reply withdraws the offer immediately, even before
+      // transcription. Keep only the question until its original deadline.
+      if (!request) turn = { question: query, until };
+      if (input) liveMatches(query, true);
+      return;
+    }
+    const active = { input, question: query, reply, until };
+    turn = active;
+    if (reply) offerLive(active);
+    else delay = setTimeout(() => offerLive(active), 1500);
+  }
+  window.WingLive = { update: updateLive, clear: clearLive };
+  window.addEventListener("storage", clearLive);
+
   function decide(question, reply) {
     const query = finalClause(question).trim();
     if (personal() && wm().prefs().private) return { reason: "Private mode pauses personal recall." };
@@ -1002,6 +1143,7 @@
   }
   // The shell calls clear on private-mode transitions. Saved records survive that switch.
   function clear() {
+    clearLive();
     stop();
   }
   window.Vault = { show, recall, stop, clear, example: () => memoryAction("examples") };

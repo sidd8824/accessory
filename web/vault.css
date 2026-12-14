@@ -583,3 +583,18 @@
     font-size: 13px;
   }
 }
+
+#live-cue {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  max-width: min(90vw, 540px);
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  font-weight: 600;
+}
+#live-cue small {
+  color: var(--muted);
+  font-weight: 400;
+}
