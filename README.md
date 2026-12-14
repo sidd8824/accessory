@@ -228,3 +228,18 @@ Live coaching uses English rules for supported facts such as amounts, discounts,
 Start with opt-in pairs and test three separate scenarios: recall while speaking, a public lookup on request, and a follow-up draft from a reviewed note. Run one end-to-end session that connects all three. Compare the recall trial with a single lookup after the question ends. Record whether the cue arrived before the conversation moved on, whether the fact and source were right, and whether the participant would use it again. Record cue errors and missed cues alongside timing. The browser lookup timings measure search work only. Use the Mac and target earbuds to measure time from the end of a question to audible output.
 
 Include conflicting and outdated notes, unavailable dates, and incorrect units in the trial. Wingman stays quiet for conflicting top matches, and relative date filters operate on the saved note date. Keep web lookup optional and the action path draft-only while evaluating whether the cue and the draft each save time.
+
+### Pair the deployed recorder with a Mac
+
+With local speech models installed, Ollama running and the official cloudflared
+executable at `~/.cache/wingman/tunnel/cloudflared`, run `python3 mac_tunnel.py`.
+Open https://accessory-five.vercel.app in Chrome and choose Settings → Mac backend.
+
+- On this Mac paste the contents of `~/.cache/wingman/tunnel/direct.txt` and allow local network access.
+- On a different device use `~/.cache/wingman/tunnel/pair.txt` only when available.
+  Audio and transcripts then travel through Cloudflare. Quick Tunnel DNS and availability vary.
+- Treat both codes like passwords. They grant access to speech and note generation.
+  Disconnect in Settings to forget the code in this tab. Stop the launcher with
+  Ctrl+C to revoke access. Restarting generates new codes.
+- Keep the Mac awake. The browser stores notes locally. Pairing does not sync
+  notes or enable the simulated integrations.
