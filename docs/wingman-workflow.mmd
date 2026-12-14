@@ -1,60 +1,33 @@
 flowchart TD
-    A["Start session with consent and a visible stop control"] --> B["Stream speech into temporary text"]
-    B --> C["As words arrive, prefetch from this user's local vault by topic, people and date"]
-    B --> D["Track intent, revisions and speaker uncertainty"]
-    C --> E["At the end of a thought, recheck the full meaning, permissions and sources"]
+    A["Spoken conversation or direct request"] --> B["Transcribe speech or accept typed input"]
+    B --> C["Prefetch local facts as words arrive"]
+    B --> D["Track speaker, intent and corrections"]
+    C --> E["Recheck the complete thought and drop stale matches"]
     D --> E
-    E --> F["Drop stale matches and follow every applicable path"]
-    F --> G["A · Live help"]
-    F --> H["B · Direct request"]
-    F --> I["C · Capture useful notes independently"]
-
-    G --> J{"Does the user need help?"}
-    J -->|No or uncertain| Q["Stay silent"]
-    J -->|Yes| K{"Reliable personal fact?"}
-    K -->|Yes| L["Prepare a short cue with its source"]
-    K -->|Conflict or missing personal fact| Q
-    K -->|General question| M{"Live general answers enabled? Default off"}
-    M -->|No| Q
-    M -->|Yes| N["Use permitted public sources or a labelled model suggestion"]
-    N -->|Supported| L
-    N -->|Uncertain| Q
-    L --> O{"User taps before offer expires?"}
-    O -->|No| Q
-    O -->|Yes| P["Recheck source and permissions then whisper 2–5 words or show answer"]
-
-    H --> R{"Direct request and scope clear?"}
-    R -->|No| S["Ask for clarification or access"]
-    R -->|Yes| T["Cognee idea · Link authorised notes, emails, files and web sources"]
-    T --> U["Letta idea · Resume approved task and track progress"]
-    U --> V{"What is requested?"}
-    V -->|Analysis or recall| W["Return an answer with sources and uncertainty"]
-    V -->|Draft or action| X["Show draft or proposed action and its destination"]
-    X -->|Explicit execution request| Y{"User approves this exact action?"}
-    Y -->|Yes and tool available| Z["Run once and verify outcome"]
-    Y -->|No| AA["Leave pending or cancel"]
-    X -->|Draft only| AB["Keep draft for review"]
-    Z --> AC["Record verified outcome or failure"]
-    AA --> AC
-    AB --> AC
-    AC --> I
-
-    I --> AD{"Saving allowed and useful?"}
-    AD -->|No or private mode| AE["Discard temporary material after active processing"]
-    AD -->|Yes| AF["Extract decisions, responsibilities, dates and optional open or answered questions"]
-    AF --> AG["Mem0 idea · Find related facts and preferences by meaning across languages"]
-    AG --> AH{"Compare linked evidence and dates"}
-    AH -->|New| AI["Save with date, source and certainty"]
-    AH -->|Duplicate| AJ["Link evidence without counting copies as confirmation"]
-    AH -->|Confirmed change| AK["Graphiti idea · End prior validity and start a new version"]
-    AH -->|Unresolved conflict| AL["Keep competing claims flagged and withhold disputed answers"]
-    AI --> AM["One local vault per user"]
-    AJ --> AM
-    AK --> AM
-    AL --> AM
-    AM --> AN["Update keyword, semantic and relationship indexes in the background"]
-    AM --> AE
-    AN -.->|Future turns| C
-    AM --> AO["Show expandable notes, questions, drafts and task status"]
-    AO -->|User corrects or deletes| AP["Propagate to linked facts, history, search indexes, caches and pending offers"]
-    AP -.-> AM
+    E --> F["Start every relevant path independently"]
+    F --> G["Live co-pilot"]
+    F --> H["Notes and memory"]
+    F --> I["Direct assistant"]
+    G --> J["Check need, evidence and conflicts"]
+    J --> K["Offer only reliable help"]
+    K --> L["Tap before expiry and recheck source"]
+    L --> M["Reveal a short sourced cue"]
+    H --> N["Extract facts, decisions and open questions"]
+    N --> O["Check details and flag uncertainty"]
+    O --> P["Save topic summaries and dated facts"]
+    I --> Q["Resolve context and select skills"]
+    Q --> R["Check plan, gather evidence and critique result"]
+    R --> S["Answer or prepare a draft"]
+    S -->|Answer or draft only| U
+    S -->|External change| Y{"Exact action approved?"}
+    Y -->|Yes| T["Execute and verify outcome"]
+    Y -->|No or expired| U
+    T --> U["Log outcome or blocker in Activity"]
+    AA["Timer or task event"] --> V
+    P --> V["Review deadlines, feedback and opportunities"]
+    U --> V
+    V --> W["Suggest useful help or a preference change"]
+    W -->|User accepts| X["Apply scoped rule or start a request"]
+    P -.->|Future recall| C
+    X -.->|New request| Q
+    X -.->|Future context| D

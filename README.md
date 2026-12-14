@@ -35,31 +35,41 @@ One conversation can contain a question, a decision and a request. Wingman shoul
 
 ```mermaid
 flowchart TD
-    A["Start a session with consent"] --> B["Transcribe into temporary text"]
-    B --> C["Prefetch local memories as words arrive"]
-    B --> D["Track the speaker, intent and revisions"]
-    C --> E["Recheck the complete thought and sources"]
+    A["Spoken conversation or direct request"] --> B["Transcribe speech or accept typed input"]
+    B --> C["Prefetch local facts as words arrive"]
+    B --> D["Track speaker, intent and corrections"]
+    C --> E["Recheck the complete thought and drop stale matches"]
     D --> E
-    E --> F["Live help"]
-    E --> G["Useful information"]
-    E --> H["Direct request"]
-    F --> I{"Relevant, reliable and allowed?"}
-    I -->|Yes| J["Offer a cue and wait for a tap"]
-    I -->|No| K["Stay quiet"]
-    J --> L["Recheck before speaking or showing the source"]
-    G --> M["Save supported notes when permitted"]
-    M --> N["Update dated facts and flag conflicts"]
-    N -.-> C
-    H --> O["Resolve context and check access"]
-    O --> P["Answer with evidence or prepare a draft"]
-    P -->|External action requested| Q{"Exact action approved?"}
-    Q -->|Yes| R["Execute once and verify the result"]
-    Q -->|No| S["Keep pending or cancel"]
-    R --> T["Record outcome in Activity"]
-    S --> T
+    E --> F["Start every relevant path independently"]
+    F --> G["Live co-pilot"]
+    F --> H["Notes and memory"]
+    F --> I["Direct assistant"]
+    G --> J["Check need, evidence and conflicts"]
+    J --> K["Offer only reliable help"]
+    K --> L["Tap before expiry and recheck source"]
+    L --> M["Reveal a short sourced cue"]
+    H --> N["Extract facts, decisions and open questions"]
+    N --> O["Check details and flag uncertainty"]
+    O --> P["Save topic summaries and dated facts"]
+    I --> Q["Resolve context and select skills"]
+    Q --> R["Check plan, gather evidence and critique result"]
+    R --> S["Answer or prepare a draft"]
+    S -->|Answer or draft only| U
+    S -->|External change| Y{"Exact action approved?"}
+    Y -->|Yes| T["Execute and verify outcome"]
+    Y -->|No or expired| U
+    T --> U["Log outcome or blocker in Activity"]
+    AA["Timer or task event"] --> V
+    P --> V["Review deadlines, feedback and opportunities"]
+    U --> V
+    V --> W["Suggest useful help or a preference change"]
+    W -->|User accepts| X["Apply scoped rule or start a request"]
+    P -.->|Future recall| C
+    X -.->|New request| Q
+    X -.->|Future context| D
 ```
 
-[Full workflow diagram source](docs/wingman-workflow.mmd)
+[Detailed workflow and design decisions](docs/wingman-design.md) · [Mermaid source for Notion](docs/wingman-workflow.mmd)
 
 ### How Wingman should remember
 
@@ -67,7 +77,9 @@ flowchart TD
 | --- | --- | --- |
 | Working context | The words still being revised by speech recognition | Current turn |
 | Session context | Which emails “those messages” refers to | Current discussion or authorized task |
-| Personal knowledge and preferences | The approved budget, when it changed, or “remind me only three hours before this deadline” | Until corrected, revoked, deleted or expired |
+| Episodic memory | A dated summary of yesterday’s meeting, decisions and unresolved questions | Configurable retention, with pinned summaries |
+| Semantic memory | The approved budget and when it changed | Until corrected or deleted, with dated versions |
+| Preferences | “Remind me only three hours before this deadline” | Until revoked, changed or expired |
 | Activity history | Which draft was approved, what ran and whether it succeeded | Searchable under the user's retention settings |
 
 The existing SQLite full-text search is the baseline. We’ll compare it with semantic retrieval on the same questions before choosing additional infrastructure. A newer note may describe an older event, so the planned vault will track when a fact was true separately from when it was saved.
@@ -75,14 +87,16 @@ The existing SQLite full-text search is the baseline. We’ll compare it with se
 ### Privacy and control
 
 - **Listen deliberately.** Start capture with consent and make stopping easy. New recordings produce notes without creating a permanent audio or full-transcript archive. Notes can contain verbatim excerpts.
-- **Keep ambient assistance quiet.** Live general answers are opt-in. A cue waits for a tap. In direct conversation, spoken replies follow the user's settings. Routine progress stays silent unless requested.
+- **Keep ambient assistance quiet.** Live general answers are opt-in. A cue waits for a tap. In direct conversation, spoken replies follow the user's settings. The proposed Balanced mode acknowledges longer tasks, gives occasional meaningful updates and announces verified outcomes. Users can choose quieter settings.
 - **Explain blockers.** When speech is enabled, explain what is missing and how to continue. Keep the issue visible in Activity. Silence never grants permission.
 - **Confirm consequential actions.** Approval applies to one exact action. Changing the recipient, content or destination requires renewed approval. A missed deadline may prompt an offer to draft an extension request. It never authorizes sending one.
 - **Know where data lives today.** Browser storage is unencrypted and separate from the Python vault. Private mode makes new session content temporary. Existing notes and independent draft copies can remain visible. Use sample data on shared devices.
 
+Advanced privacy review, encryption and key management are deferred to a separate design phase before customer deployment.
+
 ## Roadmap
 
-1. **Get notes right.** Compare Whisper and Qwen3-ASR on the same consented Hinglish clips. Run extraction on human transcripts too, so errors can be traced to the right stage.
+1. **Get notes right.** Compare Whisper, Qwen3-ASR and Meta Omnilingual ASR on consented multilingual clips, including Hinglish. Run extraction on human transcripts too, so errors can be traced to the right stage.
 2. **Build the shared memory backend.** Connect notes, facts, source revisions, scoped preferences and session references. Test corrections, deletion and conflicting evidence.
 3. **Validate live assistance.** Compare mid-sentence prefetch against waiting for the full question. Measure how often a cue is correct, timely and actually useful.
 4. **Connect tools gradually.** Begin with read-only email retrieval and sourced follow-ups. Add draft review, explicit approval, verified execution and recovery before broader automation.
