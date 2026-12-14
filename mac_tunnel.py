@@ -60,8 +60,12 @@ def main():
         server.token = secrets.token_urlsafe(32)
         server.slots = threading.BoundedSemaphore(2)
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        cmd = [str(CACHE / "cloudflared"), "tunnel", "--no-autoupdate", "--protocol",
-               "http2", "--url", f"http://127.0.0.1:{server.server_port}"]
+        cmd = [str(CACHE / "cloudflared"), "tunnel", "--no-autoupdate",
+               "--url", f"http://127.0.0.1:{server.server_port}"]
+        direct = CACHE / "direct.txt"
+        direct.unlink(missing_ok=True)
+        direct.touch(mode=0o600, exist_ok=False)
+        direct.write_text(f"local-{server.server_port}." + server.token)
         pair = CACHE / "pair.txt"
         with subprocess.Popen(cmd, stderr=subprocess.PIPE, text=True) as tunnel:
             try:
@@ -79,6 +83,8 @@ def main():
                 raise SystemExit(tunnel.wait())
             finally:
                 tunnel.terminate()
+                if direct.exists() and direct.read_text().endswith(server.token):
+                    direct.unlink()
                 if pair.exists() and pair.read_text().endswith(server.token):
                     pair.unlink()
 

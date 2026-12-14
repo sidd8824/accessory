@@ -19,7 +19,7 @@ window.SpeechPilot = (() => {
     by("speech-language").querySelector('[value="mixed"]').disabled = !choices.length;
     by("speech-language").value = "auto";
     by("model-status").textContent = choices.length
-      ? (status.remote ? "Audio sent via Cloudflare to your Mac. " : "Local processing. ") +
+      ? (status.remote === "cloud" ? "Audio sent via Cloudflare to your Mac. " : "Local processing. ") +
         "Mixed language rechecks short sections and may retry with another installed model. Speaker labels are estimates, not identity checks."
       : "Whisper Base runs in this browser. First use downloads the model. Mixed language, speaker estimates and live preview require the local server.";
     by("engine").textContent = choices.length

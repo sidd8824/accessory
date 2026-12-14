@@ -46,9 +46,9 @@ function time(ms) {
 const macKey = "wingman.mac.session";
 let mac = "";
 function parseMac(code) {
-  if (!/^[a-z0-9-]{1,63}\.[A-Za-z0-9_-]{43}$/.test(code))
-    throw new Error("Paste the full code from pair.txt.");
+  if (!/^[a-z0-9-]{1,63}\.[A-Za-z0-9_-]{43}$/.test(code)) throw new Error("Paste the full pairing code.");
   const [host, token] = code.split(".");
+  if (/^local-\d{4,5}$/.test(host)) return { url: "http://127.0.0.1:" + host.slice(6), token };
   return { url: "https://" + host + ".trycloudflare.com", token };
 }
 async function macFetch(code, path, options) {
@@ -72,14 +72,14 @@ async function probeMac(code) {
   const state = await response.json().catch(() => ({}));
   if (!response.ok || !state.whisper || !Object.keys(state.models || {}).length)
     throw new Error("Whisper unavailable. Check the Mac server.");
-  return { ...state, remote: true };
+  return { ...state, remote: code.startsWith("local-") ? "direct" : "cloud" };
 }
 function pairMac() {
   if (busy) return WM.toast("Finish or discard the recording first.");
   WM.form(
     "Mac backend",
-    `<p class="subtle">Audio and transcripts travel via Cloudflare to your Mac. Notes stay in this browser. Pair only with your own code. This tab remembers it until disconnected or closed.</p>
-    <label>Mac pairing code<input type="password" autocomplete="off" name="code" placeholder="${mac ? "Leave blank to retest" : "Paste from pair.txt"}"></label>
+    `<p class="subtle">Use direct.txt on this Mac or pair.txt via Cloudflare on other devices. Audio and transcripts go to the selected Mac. Notes stay in this browser. Pair only with your own code. This tab remembers it until disconnected or closed.</p>
+    <label>Mac pairing code<input type="password" autocomplete="off" name="code" placeholder="${mac ? "Leave blank to retest" : "Paste pairing code"}"></label>
     <p id="mac-info" role="status">${mac ? "Paired · " + $("engine").textContent : "Using browser processing"}</p>
     ${mac ? '<button type="button" class="btn" id="unpair">Disconnect Mac</button>' : ""}`,
     mac ? "Test or replace connection" : "Connect Mac",
