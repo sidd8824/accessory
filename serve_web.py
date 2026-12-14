@@ -6,10 +6,11 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from api.evaluate import handler as EvaluateHandler
-from recording import MAX_AUDIO_BYTES, MAX_JSON_BYTES, propose_notes, recording_status, transcribe
+from recording import MAX_AUDIO_BYTES, MAX_JSON_BYTES, propose_notes, recording_status
+from speech import analyze
 
 
 class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
@@ -34,7 +35,14 @@ class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
             if not 0 < length <= (MAX_AUDIO_BYTES if audio else MAX_JSON_BYTES):
                 return self.send_json(413, {"error": "The recording or transcript is too large."})
             payload = self.rfile.read(length)
-            result = {"segments": transcribe(payload)} if audio else propose_notes(json.loads(payload))
+            if audio:
+                query = parse_qs(urlsplit(self.path).query)
+                result = analyze(payload, model=query.get("model", ["default"])[0],
+                                 language=query.get("language", ["auto"])[0],
+                                 speakers=query.get("speakers") == ["1"],
+                                 preview=query.get("preview") == ["1"])
+            else:
+                result = propose_notes(json.loads(payload))
             return self.send_json(200, result)
         except ValueError as exc:
             return self.send_json(400, {"error": str(exc)})
