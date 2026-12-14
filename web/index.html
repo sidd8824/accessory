@@ -20,6 +20,7 @@
     <script defer src="/planner.js"></script>
     <script defer src="/assistant.js"></script>
     <script defer src="/vault.js"></script>
+    <script defer src="/speech.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body>
@@ -68,7 +69,9 @@
             <i data-i="lock-keyhole"></i><span id="privacy-line">Only notes are saved on this device</span>
           </div>
           <div id="feedback" aria-live="polite">
-            <span id="status"></span> <button class="btn" id="retry" hidden>Retry</button
+            <span id="status"></span
+            ><button id="use-highlights" class="btn" hidden>Use highlights instead</button>
+            <button class="btn" id="retry" hidden>Retry</button
             ><button class="btn" id="discard" hidden>Discard</button>
           </div>
         </div>
@@ -123,6 +126,31 @@
           <option value="">System default</option>
         </select></label
       >
+      <label
+        >Spoken language<select id="speech-language">
+          <option value="auto">Detect automatically</option>
+          <option value="mixed">Mixed languages · Local experiment</option>
+          <option value="hi">Hindi</option>
+          <option value="en">English</option>
+          <option value="bn">Bengali</option>
+          <option value="ta">Tamil</option>
+          <option value="te">Telugu</option>
+          <option value="mr">Marathi</option>
+          <option value="gu">Gujarati</option>
+          <option value="ur">Urdu</option>
+          <option value="es">Spanish</option>
+          <option value="fr">French</option>
+          <option value="de">German</option>
+          <option value="pt">Portuguese</option>
+          <option value="ar">Arabic</option>
+          <option value="ja">Japanese</option>
+          <option value="ko">Korean</option>
+          <option value="zh">Chinese</option>
+        </select></label
+      >
+      <div id="local-speech" hidden>
+        <label>Speech model<select id="speech-model"></select></label>
+      </div>
       <label class="check"><input type="checkbox" id="questions" />Save questions in notes</label>
       <p id="model-status" class="subtle"></p>
       <p class="subtle">

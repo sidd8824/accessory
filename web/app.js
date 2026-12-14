@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-let local = false;
+
 let recorder,
   stream,
   ticker,
@@ -546,7 +546,7 @@ window.addEventListener("storage", (e) => {
   }
 });
 renderSaved();
-function browserTranscribe(pcm) {
+function browserTranscribe(pcm, language) {
   return new Promise((resolve, reject) => {
     worker ||= new Worker("/whisper-worker.js", { type: "module" });
     worker.onmessage = ({ data }) => {
@@ -559,7 +559,7 @@ function browserTranscribe(pcm) {
       worker = null;
       reject(new Error("Couldn’t load browser Whisper. Check your connection and retry."));
     };
-    worker.postMessage(pcm);
+    worker.postMessage({ pcm, language });
   });
 }
 
@@ -649,41 +649,62 @@ function lock(active) {
 }
 function reset() {
   pending = null;
+  $("use-highlights").hidden = true;
   lock(false);
   $("timer").textContent = "00:00";
   $("retry").hidden = $("discard").hidden = true;
   $("status").textContent = "";
 }
 $("discard").onclick = reset;
+$("use-highlights").onclick = () => {
+  pending.opts.notes = false;
+  processAudio();
+};
 async function processAudio() {
+  $("use-highlights").hidden = true;
   lock(true);
   $("retry").hidden = $("discard").hidden = true;
   $("status").textContent = "Preparing audio…";
   try {
-    const { blob, questions, created } = pending;
-    const pcm = await decode(blob);
-    $("timer").textContent = time(pcm.length / 16);
-    if (!pcm.some((v) => Math.abs(v) > 0.002)) throw new Error("No sound detected. Check your microphone.");
+    const { blob, questions, created, opts } = pending;
     let items, engine;
-    if (local) {
-      $("status").textContent = "Transcribing with local Whisper…";
-      const { segments } = await request("/api/transcribe", {
-        method: "POST",
-        body: wav(pcm),
-      });
-      if (!segments.length) throw new Error("Whisper didn’t detect speech.");
+    if (!pending.report) {
+      const pcm = await decode(blob);
+      $("timer").textContent = time(pcm.length / 16);
+      if (!pcm.some((v) => Math.abs(v) > 0.002)) throw new Error("No sound detected. Check your microphone.");
+      let report;
+      if (opts.model) {
+        $("status").textContent = "Transcribing locally…";
+        report = await SpeechPilot.run(pcm, opts);
+      } else {
+        $("status").textContent = "Preparing Whisper · First use downloads the model…";
+        const text = await browserTranscribe(pcm, opts.language);
+        report = {
+          model: "Browser Whisper Base",
+          segments: text ? [{ id: 1, text, start_ms: 0, warnings: [] }] : [],
+        };
+      }
+      if (!report.segments.length) throw new Error("Whisper didn’t detect speech.");
+      pending.report = report;
+    }
+    const { segments, model } = pending.report;
+    if (opts.model && opts.notes) {
       $("status").textContent = "Organising notes with Qwen…";
-      const result = await request("/api/notes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ segments, questions }),
-      });
-      items = structured(result, segments);
-      engine = "Whisper + Qwen";
+      try {
+        const result = await request("/api/notes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ segments, questions }),
+        });
+        items = structured(result, segments);
+        engine = model + " + Qwen";
+      } catch (error) {
+        $("use-highlights").hidden = false;
+        throw error;
+      }
     } else {
-      $("status").textContent = "Preparing Whisper · First use downloads the model…";
-      items = highlights(await browserTranscribe(pcm), questions);
-      engine = "Whisper · Extracted highlights";
+      items = highlights(segments.map((s) => s.text).join(" "), questions);
+      engine = model + " · Extracted highlights";
     }
     if (!items.length) throw new Error("No usable notes found. Discard to start over.");
     saveNote(noteTitle(items), items, engine, created);
@@ -706,7 +727,7 @@ $("file").onchange = (e) => {
     $("status").textContent = "Choose an audio file under 75 MB.";
     return;
   }
-  pending = { blob, created: Date.now(), questions: $("questions").checked };
+  pending = { blob, opts: SpeechPilot.options(), created: Date.now(), questions: $("questions").checked };
   processAudio();
 };
 
@@ -742,6 +763,7 @@ $("record-button").onclick = async () => {
       audio: device ? { deviceId: { exact: device } } : true,
     });
     const capture = new MediaRecorder(stream);
+    const opts = SpeechPilot.options();
     recorder = capture;
     const chunks = [];
     const created = Date.now(),
@@ -758,6 +780,7 @@ $("record-button").onclick = async () => {
     capture.onstop = () => {
       release();
       pending = {
+        opts,
         blob: new Blob(chunks, { type: capture.mimeType }),
         created,
         questions,
@@ -846,16 +869,13 @@ async function settings() {
 }
 
 async function init() {
+  let state = {};
   if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
     try {
-      const state = await request("/api/recording/status");
-      local = Boolean(state.whisper && state.notes);
+      state = await request("/api/recording/status");
     } catch {}
   }
-  $("engine").textContent = local ? "Local Whisper + Qwen" : "Browser Whisper · 5 min limit";
-  $("model-status").textContent = local
-    ? "Whisper and Qwen process audio and notes on this computer."
-    : "Whisper Base runs in this browser. First use downloads the model. Excerpts are grouped by simple rules and may omit details. Use the local Mac server with Qwen for richer summaries.";
+  SpeechPilot.configure(state);
   $("import").disabled = false;
   if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) $("record-button").disabled = false;
   else $("status").textContent = "Microphone unavailable. Import audio or use HTTPS.";
