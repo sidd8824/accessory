@@ -320,7 +320,7 @@ def _checked_notes(raw, schema, segments, indexed):
     # Keep short negative decisions that the summarizer silently dropped.
     for line_id, line in indexed.items():
         text = line["text"].strip()
-        if (len(text) > 240 or not re.search("नहीं|(?:^|\s)मत ", text)
+        if (len(text) > 240 or not re.search(r"नहीं|(?:^|\s)मत ", text)
                 or "?" in text or line_id in review_lines):
             continue
         if not any(line_id in item["line_ids"] and NEGATION.search(item["text"])
