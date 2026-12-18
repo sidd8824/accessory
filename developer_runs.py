@@ -51,7 +51,7 @@ def compare(folder, audio, primary, language):
             if key == "default" or path == installed.get(primary):
                 continue
             try:
-                result = analyze(audio, model=key, language=language)
+                result = analyze(audio, model=key, language=language, retry=False)
             except Exception as exc:
                 result = {"error": str(exc)[:400]}
             if not write(folder, "comparison-" + key + ".json", result):

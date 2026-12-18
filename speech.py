@@ -24,12 +24,22 @@ def whisper_paths():
     )
 
 
+ASR = CACHE / "asr"
+ASR_MODELS = {"qwen-0.6b": ASR / "qwen", "qwen-1.7b": ASR / "big"}
+
+
 def models():
     cli, default = whisper_paths()
     if not cli.is_file() or not os.access(cli, os.X_OK):
         return {}
     choices = {"default": default, "base": CACHE / "ggml-base.bin", "small": CACHE / "ggml-small.bin"}
-    return {name: path for name, path in choices.items() if path.is_file()}
+    choices["turbo"] = CACHE / "ggml-large-v3-turbo-q5_0.bin"
+    installed = {name: path for name, path in choices.items() if path.is_file()}
+    if os.access(ASR / "env/bin/python", os.X_OK):
+        for key, folder in ASR_MODELS.items():
+            if (folder / "ready").is_file() and (folder / "model.safetensors").is_file():
+                installed[key] = folder
+    return installed
 
 
 def speaker_paths():
@@ -130,6 +140,27 @@ def recognize(path, model, language, offset, duration, deadline, preview=False):
     raise RuntimeError("Local Whisper failed. Try a shorter clip or a different model.")
 
 
+def recognize_qwen(path, model, language, duration):
+    try:
+        result = subprocess.run(
+            [str(ASR / "env/bin/python"), "-I", str(Path(__file__).with_name("asr_worker.py")),
+             str(model), str(path), language], capture_output=True, timeout=150, check=True,
+            env={**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"})
+        lines = []
+        for part in json.loads(result.stdout):
+            text = part["text"].strip()
+            if not text:
+                continue
+            start = min(duration, max(0, round(part["start"] * 1000)))
+            end = min(duration, max(start, round(part["end"] * 1000)))
+            lang = part.get("language") or language
+            lines.append(dict(text=text, language=lang, start_ms=start, end_ms=end,
+                              warnings=warnings(text, lang)))
+        return lines
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
+        raise RuntimeError("Local Qwen ASR failed. Try Whisper or a shorter clip.") from exc
+
+
 def identify(turns, start, end):
     # Avoid assigning a whole sentence to one person when it straddles turns.
     cover = {}
@@ -157,22 +188,27 @@ def diarize(path):
     return [(round(float(a)*1000), round(float(b)*1000), f"Speaker {int(s)+1}") for a,b,s in turns]
 
 
-def analyze(audio, model="default", language="auto", speakers=False, preview=False):
+def analyze(audio, model="default", language="auto", speakers=False, preview=False, *, retry=True):
     started = time.monotonic()
     pcm = samples(audio)
-    if language not in LANGUAGES or model not in ("default", "base", "small"):
+    if language not in LANGUAGES or model not in ("default", "base", "small", "turbo", *ASR_MODELS):
         raise ValueError("Unsupported model or language.")
     if preview and (speakers or len(pcm) > RATE*12):
         raise ValueError("Live previews accept up to 12 seconds without speaker analysis.")
     choices = models()
     if model not in choices:
-        raise RuntimeError("Selected Whisper model is unavailable.")
+        raise RuntimeError("Selected speech model is unavailable.")
     deadline = started + (15 if preview else 180)
     segments, notices = [], []
+    if preview and model in ASR_MODELS:
+        model = "base" if "base" in choices else "default"
     mixed = language == "mixed"
     with TemporaryDirectory(prefix="wingman-speech-") as folder:
         path = Path(folder) / "clip.wav"
-        for start, end in windows(pcm, mixed):
+        if model in ASR_MODELS and max(map(abs, pcm)) >= 66:
+            path.write_bytes(audio)
+            segments = recognize_qwen(path, choices[model], language, len(pcm)//16)
+        for start, end in (() if model in ASR_MODELS else windows(pcm, mixed)):
             chunk = pcm[start:end]
             if max(map(abs, chunk)) < 66:
                 continue
@@ -183,7 +219,7 @@ def analyze(audio, model="default", language="auto", speakers=False, preview=Fal
                 target.writeframes(chunk.tobytes())
             args = ("auto" if mixed else language, start//16, (end-start)//16, deadline, preview)
             lines = recognize(path, choices[model], *args)
-            if mixed and not preview and any(l["warnings"] for l in lines):
+            if retry and mixed and not preview and any(l["warnings"] for l in lines):
                 alternate = "small" if choices[model] == choices.get("base") else "base"
                 if alternate in choices and choices[alternate] != choices[model]:
                     try:
@@ -206,5 +242,9 @@ def analyze(audio, model="default", language="auto", speakers=False, preview=Fal
                 notices.append("Could not separate speakers. Transcript is still available.")
     for i, line in enumerate(segments, 1):
         line["id"] = i
-    return {"segments": segments, "notices": notices, "model": choices[model].stem,
+        if mixed and re.search(r"[\u0600-\u06ff]{3}", line["text"]):
+            line["warnings"].append("Check detected script for mixed speech")
+        if re.search(r"\d[\d,]*|हजार|हज़ार|लाख|बजे|thousand|lakh|rupees", line["text"], re.I):
+            line["warnings"].append("Verify numbers and times against audio")
+    return {"segments": segments, "notices": notices, "model": model if model in ASR_MODELS else choices[model].stem,
             "elapsed_ms": round((time.monotonic()-started)*1000), "duration_ms": len(pcm)//16}

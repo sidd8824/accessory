@@ -58,6 +58,25 @@ class SpeechTests(unittest.TestCase):
         self.assertFalse(recognize.call_args.args[0].exists())
         self.assertEqual(len(result["notices"]), 1)
 
+    def test_pause_split_keeps_every_frame(self):
+        from asr_worker import spans
+        pcm = [3000]*32000 + [0]*6400 + [3000]*32000
+        self.assertEqual(list(spans(pcm)), [(0,35200), (35200,len(pcm))])
+        self.assertEqual(list(spans([2000]*64000)), [(0,64000)])
+
+    @patch("speech.models", return_value={"qwen-1.7b": Path("big"), "base": Path("base.bin")})
+    @patch("speech.recognize", return_value=[])
+    @patch("speech.recognize_qwen")
+    def test_qwen_final_whisper_preview(self, qwen, whisper, models):
+        qwen.return_value = [dict(text="पैंतीस हजार", warnings=[])]
+        result = speech.analyze(wav(), model="qwen-1.7b")
+        self.assertTrue(result["segments"][0]["warnings"])
+        self.assertEqual(result["duration_ms"], 1000)
+        self.assertFalse(qwen.call_args.args[0].exists())
+        speech.analyze(wav(), model="qwen-1.7b", preview=True)
+        whisper.assert_called_once()
+        qwen.assert_called_once()
+
     def test_overlap_abstains(self):
         turns = [(0,1200,"Speaker 1"),(800,2000,"Speaker 2")]
         self.assertEqual(speech.identify(turns,0,700), "Speaker 1")
