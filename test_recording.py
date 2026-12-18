@@ -132,3 +132,58 @@ class RecordingTests(unittest.TestCase):
             action, dict(action, owner=None, line_ids=[2])])["actions"]
         self.assertIn("recipient", recipient["reason"])
         self.assertIn("question", question["reason"])
+
+    def test_bounded_recovery_and_excerpt_fallback(self):
+        payload = {"segments": [{"id": 7, "text": "Review the draft."},
+                                {"id": 8, "text": "Review the draft."}], "questions": True}
+        truncated = {"done": True, "done_reason": "length"}
+        note = {"text": "Review the draft.", "title": "Draft", "line_ids": [7]}
+        compact = {"done": True, "done_reason": "stop", "message": {
+            "content": json.dumps({"notes": [note, note, dict(note, line_ids=[99])]})}}
+        invented = dict(compact, message={"content": json.dumps({
+            "notes": [dict(note, text="Publish the draft.")]})})
+        for retry in (compact, invented, truncated, dict(compact, message={"content": "{"})):
+            with patch("recording._ollama_json", side_effect=[truncated, retry]) as send:
+                result = propose_notes(payload)
+            first, second = [call.args[2] for call in send.call_args_list]
+            self.assertGreater(first["options"]["repeat_penalty"], 1)
+            self.assertLess(second["options"]["num_predict"], first["options"]["num_predict"])
+            self.assertEqual(second["format"]["required"], ["notes"])
+            self.assertEqual(len(result["notes"]), 1)
+            item = result.pop("notes")[0]
+            self.assertEqual(item["line_ids"], [7])
+            self.assertEqual(item["text"], note["text"])
+            self.assertTrue(item["uncertain"] and item["reason"])
+            self.assertEqual("Partial recovery" in item["reason"], retry is compact)
+            self.assertEqual(result, dict(actions=[], corrections=[], schedule=[], questions=[]))
+
+    def test_negation_and_owners_are_local_to_the_task(self):
+        lines = [{"id": 1, "text": "Asha will not ship the boxes but Ravi will send the report."}]
+        action = dict(text="Send the report", owner="Ravi", deadline=None, line_ids=[1])
+        good, wrong, denied, invented = self.extract(lines, actions=[
+            action, dict(action, owner="Asha"), dict(action, owner="Asha", text="Ship the boxes"),
+            dict(action, text="Approve the report")])["actions"]
+        self.assertEqual(good, action)
+        self.assertIn("owner", wrong["reason"])
+        self.assertIn("negate", denied["reason"])
+        self.assertTrue(invented["uncertain"])
+
+    def test_spoken_revisions_and_reserved_amount(self):
+        lines = [{"id": 1, "text": "Review at 3:30."},
+                 {"id": 2, "text": "Correction, review at 4:15."},
+                 {"id": 3, "text": "Budget 50000, corrected to 35000, with 12500 reserved."}]
+        schedule = [dict(text="Review", when=time, line_ids=[i])
+                    for i, time in enumerate(("3:30", "4:15"), 1)]
+        notes = [dict(title="Budget", text=text, line_ids=[3]) for text in
+                 ("Budget 50000", "Budget 35000", "12500 reserved", "Budget 12500")]
+        result = self.extract(lines, schedule=schedule, notes=notes)
+        self.assertTrue(result["schedule"][0]["uncertain"])
+        self.assertEqual(result["schedule"][1], schedule[1])
+        self.assertEqual([bool(n.get("uncertain")) for n in result["notes"]],
+                         [True, False, False, True])
+
+    def test_recognition_warnings_require_review(self):
+        for warning in ("Weak speech recognition", "Repeated phrase"):
+            lines = [{"id": 1, "text": "Review the draft.", "warnings": [warning]}]
+            note = dict(title="Draft", text=lines[0]["text"], line_ids=[1])
+            self.assertTrue(self.extract(lines, notes=[note])["notes"][0]["uncertain"])
