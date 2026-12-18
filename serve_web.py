@@ -2,6 +2,9 @@
 
 import argparse
 import json
+import threading
+
+import developer_runs
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,6 +27,8 @@ class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        if path == "/api/developer-run":
+            return developer_runs.handle(self)
         if path == "/api/evaluate":
             return EvaluateHandler.do_POST(self)
         if path not in ("/api/transcribe", "/api/notes", "/api/agent"):
@@ -68,6 +73,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     static = Path(__file__).resolve().with_name("web")
     with LocalServer(("127.0.0.1", args.port), partial(LocalHandler, directory=static)) as server:
+        threading.Thread(target=developer_runs.janitor, daemon=True).start()
         print(f"Wingman is running at http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()
