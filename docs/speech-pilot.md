@@ -33,3 +33,11 @@ The benchmark prints aggregate metrics and retry notices without transcript text
 - A multi-speaker AMI excerpt produced both single-speaker and uncertain labels. No speaker error rate has been established.
 - A synthetic planning clip exposed a deadline split across Whisper segments. The final browser run with local Whisper and Qwen kept Thursday at 2pm, Friday at 4pm and the 90,000 rupee budget with 5% discount. A targeted check only extends a bare English weekday with a uniquely supported adjacent time. Broader date and unit validation remains open.
 - Browser tests use an isolated Chrome profile and a WAV-backed microphone. They do not test real microphone hardware, ambient noise, owner identity or physical phones.
+
+## Developer Testing Mode on localhost
+
+Use Recording settings to enable this switch before a consented recording or audio import. The switch starts off on page load. Private mode turns it off. It does not capture Assistant dictation or the live caption stream. The hosted site and Cloudflare gateway have no test storage route.
+
+Each test creates a timestamped folder under `~/.cache/wingman/developer-runs/` outside the repository and web root. Files are unencrypted. The folder holds original media, a 16 kHz WAV for reproducing the run, a report with raw and reviewed segments, settings, inference times, warnings, errors and the generated note, plus a separate comparison for the other installed Whisper model. The comparison runs in the background without speaker analysis and can be skipped if one is already running. Mixed mode can retry individual segments with the alternate model. Use a fixed language when benchmarking a single model.
+
+Closing transcript review or choosing Discard removes that test copy. Closing the tab or deleting a regular note does not delete test files. Delete all testing data in Recording settings clears all local test folders while keeping ordinary browser notes. The localhost server checks for files older than 24 hours on startup and every five minutes while running. If it is stopped, the files remain until it runs again.

@@ -115,6 +115,7 @@ window.WM = (() => {
       ? "Private session · Notes disappear when closed"
       : "Notes only · Record with permission";
     document.body.classList.toggle("private", pref.private);
+    window.DevRuns?.refresh();
     if (!pref.voice) speechSynthesisSafe()?.cancel();
   }
   function speechSynthesisSafe() {

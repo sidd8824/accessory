@@ -777,7 +777,12 @@ function reset() {
   $("retry").hidden = $("discard").hidden = true;
   $("status").textContent = "";
 }
-$("discard").onclick = reset;
+async function discardRun() {
+  const previous = pending;
+  await DevRuns.discard(previous);
+  reset();
+}
+$("discard").onclick = discardRun;
 $("use-highlights").onclick = () => {
   pending.opts.notes = false;
   processAudio();
@@ -791,9 +796,11 @@ async function processAudio() {
     const { blob, questions, created, opts } = pending;
     let items, engine;
     if (!pending.report) {
+      await DevRuns.begin(pending);
       const pcm = await decode(blob);
       $("timer").textContent = time(pcm.length / 16);
       if (!pcm.some((v) => Math.abs(v) > 0.002)) throw new Error("No sound detected. Check your microphone.");
+      const started = performance.now();
       let report;
       if (opts.model) {
         $("status").textContent = opts.speakers
@@ -810,15 +817,22 @@ async function processAudio() {
           segments: text ? [{ id: 1, text, start_ms: 0, warnings: [] }] : [],
         };
       }
+      if (pending.dev) {
+        pending.dev.timings.push({ stage: "transcription", ms: Math.round(performance.now() - started) });
+        await DevRuns.save(pending, "transcribed", { raw: structuredClone(report) });
+        await DevRuns.compare(pending, pcm);
+      }
       if (!report.segments.length) throw new Error("Whisper didn’t detect speech.");
       if (opts.review || opts.speakers || report.segments.some((s) => s.warnings.length)) {
         const revised = await SpeechPilot.review(report, blob);
-        if (!revised) return reset();
+        if (!revised) return discardRun();
         report.segments = revised;
       }
       pending.report = report;
     }
     const { segments, model } = pending.report;
+    await DevRuns.save(pending, "generating", { reviewed: segments });
+    const noteStarted = performance.now();
     if (opts.model && opts.notes) {
       $("status").textContent = "Organising notes with Qwen…";
       try {
@@ -827,6 +841,7 @@ async function processAudio() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ segments, questions }),
         });
+        if (pending.dev) pending.dev.proposal = result;
         items = structured(result, segments);
         engine = model + " + Qwen";
       } catch (error) {
@@ -838,10 +853,18 @@ async function processAudio() {
       engine = model + " · Extracted highlights";
     }
     if (!items.length) throw new Error("No usable notes found. Discard to start over.");
-    saveNote(noteTitle(items), items, engine, created);
+    const id = saveNote(noteTitle(items), items, engine, created);
+    if (pending.dev) {
+      pending.dev.timings.push({ stage: "notes", ms: Math.round(performance.now() - noteStarted) });
+      await DevRuns.save(pending, "complete", { note: { id, title: noteTitle(items), items, engine } });
+    }
     reset();
     if (!WM.prefs().private) openNote(saved[0].id);
   } catch (error) {
+    if (pending?.dev) {
+      pending.dev.errors.push({ at: Date.now(), stage: pending.dev.state, message: error.message });
+      await DevRuns.save(pending, "failed");
+    }
     $("state").textContent = "Not saved";
     $("record-label").textContent = "Processing stopped";
     $("status").textContent = error.message;
