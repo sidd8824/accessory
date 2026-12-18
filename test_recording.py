@@ -201,6 +201,14 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual(note["text"], line["text"])
         self.assertTrue(note["uncertain"])
 
+    def test_keep_omitted_hindi_decision(self):
+        import recording
+        line = {"id": 1, "text": "अभी मोबाइल ऐप नहीं बनाना है।"}
+        raw = dict(notes=[], schedule=[], actions=[], corrections=[])
+        note, = recording._checked_notes(raw, recording.SCHEMA, [line], {1: line})["notes"]
+        self.assertEqual(note["text"], line["text"])
+        self.assertTrue(note["uncertain"])
+
     def test_recognition_warnings_require_review(self):
         for warning in ("Weak speech recognition", "Repeated phrase"):
             lines = [{"id": 1, "text": "Review the draft.", "warnings": [warning]}]

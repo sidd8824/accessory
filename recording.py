@@ -140,7 +140,7 @@ def preserve_deadlines(notes, segments):
                 item["line_ids"] = list(dict.fromkeys(item["line_ids"] + ids))
 
 
-NEGATION = re.compile(r"\b(?:no|not|never|without|cannot|\w+n['’]t)\b", re.I)
+NEGATION = re.compile(r"नहीं|(?:^|\s)मत(?=\s|$)|\b(?:no|not|never|without|cannot|\w+n['’]t)\b", re.I)
 QUANTITY = re.compile(
     r"(?:[$€£₹]\s*)?\d+(?:[.,:/-]\d+)*(?:\s*(?:%|(?:kg|g|mg|lbs?|km|m|cm|mm|ml|l|"
     r"hours?|hrs?|minutes?|mins?|days?|weeks?|months?|years?|am|pm|usd|inr|"
@@ -317,6 +317,16 @@ def _checked_notes(raw, schema, segments, indexed):
             reason = _review_reason(name, item, [indexed[i] for i in item["line_ids"]], fixes, stale)
             if reason:
                 item.update(uncertain=True, reason=reason)
+    # Keep short negative decisions that the summarizer silently dropped.
+    for line_id, line in indexed.items():
+        text = line["text"].strip()
+        if (len(text) > 240 or not re.search("नहीं|(?:^|\s)मत ", text)
+                or "?" in text or line_id in review_lines):
+            continue
+        if not any(line_id in item["line_ids"] and NEGATION.search(item["text"])
+                   for group in ("notes", "actions") for item in notes[group]):
+            notes["notes"].append(dict(title="Check decision", text=text, line_ids=[line_id],
+                uncertain=True, reason="Check the negative statement omitted from the summary."))
     for line_id in sorted(review_lines):
         notes["notes"].append(dict(title="Check spoken amount", text=indexed[line_id]["text"][:500],
             line_ids=[line_id], uncertain=True, reason="Could not verify the numeric conversion."))
