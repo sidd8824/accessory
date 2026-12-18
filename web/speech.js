@@ -3,6 +3,16 @@ window.SpeechPilot = (() => {
   const by = (id) => document.getElementById(id);
   let state = {},
     session;
+  const fields = ["speech-model", "speech-language", "speech-review", "speech-speakers", "speech-live"];
+  const key = "wingman.speech.settings";
+  function remember() {
+    if (WM.prefs().private) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || "{}");
+      saved[this.id] = this.type === "checkbox" ? this.checked : this.value;
+      localStorage.setItem(key, JSON.stringify(saved));
+    } catch { /* Storage can be blocked. */ }
+  }
   function configure(status) {
     state = status;
     const choices = Object.entries(status.models || {});
@@ -12,19 +22,43 @@ window.SpeechPilot = (() => {
     for (const [key, name] of choices) {
       if (seen.has(name)) continue;
       seen.add(name);
-      select.add(new Option("Whisper " + name.replace(/^ggml-/, ""), key));
+      const label = key.startsWith("qwen-") ? "Qwen3-ASR " + key.slice(5).toUpperCase()
+        : key === "turbo" ? "Whisper Large v3 Turbo" : "Whisper " + name.replace(/^ggml-/, "");
+      select.add(new Option(label, key));
     }
     by("local-speech").hidden = !choices.length;
     by("speaker-option").hidden = !status.speakers;
     by("speech-language").querySelector('[value="mixed"]').disabled = !choices.length;
-    by("speech-language").value = "auto";
-    by("model-status").textContent = choices.length
-      ? (status.remote === "cloud" ? "Audio sent via Cloudflare to your Mac. " : "Local processing. ") +
-        "Mixed language rechecks short sections and may retry with another installed model. Speaker labels are estimates, not identity checks."
-      : "Whisper Base runs in this browser. First use downloads the model. Mixed language, speaker estimates and live preview require the local server.";
-    by("engine").textContent = choices.length
-      ? (status.remote ? "Mac Whisper" : "Local Whisper") + (status.notes ? " + Qwen" : " · Highlights")
-      : "Browser Whisper · 5 min limit";
+    if (status.models?.["qwen-1.7b"]) select.value = "qwen-1.7b";
+    else if (status.models?.["qwen-0.6b"]) select.value = "qwen-0.6b";
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch {}
+    for (const id of fields) {
+      const field = by(id);
+      if (field.type === "checkbox") field.checked = saved[id] === true;
+      else if ([...field.options].some(o => !o.disabled && o.value === saved[id])) field.value = saved[id];
+      else if (id === "speech-language") field.value = "auto";
+      field.onchange = remember;
+    }
+    function describe() {
+      const unsupported = ["bn", "ta", "te", "mr", "gu", "ur"].includes(by("speech-language").value);
+      for (const option of select.options) {
+        if (option.value.startsWith("qwen-")) option.disabled = unsupported;
+      }
+      if (unsupported && select.value.startsWith("qwen-")) select.value = status.models.small ? "small" : "default";
+      const qwen = select.value.startsWith("qwen-");
+      by("engine").textContent = choices.length
+        ? (status.remote ? "Mac " : "Local ") + select.selectedOptions[0].text + (status.notes ? " + Qwen notes" : " · Highlights")
+        : "Browser Whisper · 5 min limit";
+      by("model-status").textContent = choices.length
+        ? (status.remote === "cloud" ? "Audio sent via Cloudflare to your Mac. " : "Local processing. ") +
+          (qwen ? "Use Auto for Hinglish. Live captions use Whisper. " : "Mixed mode may retry with another installed Whisper model. ") +
+          "Speaker labels are estimates."
+        : "Browser Whisper Base downloads on first use. Mixed language, speakers and live preview require a local server.";
+    }
+    by("speech-language").onchange = select.onchange = function () { remember.call(this); describe(); };
+    describe();
+
   }
   function options() {
     return {
@@ -144,6 +178,7 @@ window.SpeechPilot = (() => {
       by("speech-info").textContent = [
         report.model,
         ...languages,
+        report.duration_ms && (report.duration_ms / 1000).toFixed(2) + " s this clip",
         report.elapsed_ms && (report.elapsed_ms / 1000).toFixed(1) + " s processing",
         ...(report.notices || []),
       ]

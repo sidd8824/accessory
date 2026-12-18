@@ -3,12 +3,17 @@ window.DevRuns = (() => {
   const by = (id) => document.getElementById(id);
   const local = ["localhost", "127.0.0.1"].includes(location.hostname);
   const enabled = () => local && by("dev-enabled").checked && !WM.prefs().private;
+  const sessionKey = "wingman.dev.capture";
   function refresh() {
     if (!local) return;
     by("dev-controls").hidden = false;
     const toggle = by("dev-enabled");
     toggle.disabled = WM.prefs().private;
     if (toggle.disabled) toggle.checked = false;
+    try {
+      if (enabled()) sessionStorage.setItem(sessionKey, "yes");
+      else sessionStorage.removeItem(sessionKey);
+    } catch {}
     by("privacy-line").textContent = enabled()
       ? "Testing on · Audio + transcripts saved on this Mac"
       : WM.prefs().private
@@ -43,6 +48,7 @@ window.DevRuns = (() => {
       timings: [],
     };
     await save(p, "captured");
+    WM.toast("Test audio saved separately on this Mac.");
   }
   async function save(p, state, fields = {}) {
     if (!p?.dev) return;
@@ -75,6 +81,9 @@ window.DevRuns = (() => {
     }
   }
   by("dev-enabled").checked = false;
+  try {
+    if (local) by("dev-enabled").checked = sessionStorage.getItem(sessionKey) === "yes";
+  } catch {}
   by("dev-enabled").onchange = refresh;
   by("dev-delete").onclick = async () => {
     if (

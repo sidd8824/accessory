@@ -822,7 +822,7 @@ async function processAudio() {
         await DevRuns.save(pending, "transcribed", { raw: structuredClone(report) });
         await DevRuns.compare(pending, pcm);
       }
-      if (!report.segments.length) throw new Error("Whisper didn’t detect speech.");
+      if (!report.segments.length) throw new Error("No speech detected.");
       if (opts.review || opts.speakers || report.segments.some((s) => s.warnings.length)) {
         const revised = await SpeechPilot.review(report, blob);
         if (!revised) return discardRun();
@@ -843,7 +843,8 @@ async function processAudio() {
         });
         if (pending.dev) pending.dev.proposal = result;
         items = structured(result, segments);
-        engine = model + " + Qwen";
+        engine = items.length && items.every(item => item.title === "Transcript excerpt")
+          ? model + " · Excerpts for review" : model + " + Qwen";
       } catch (error) {
         $("use-highlights").hidden = false;
         throw error;

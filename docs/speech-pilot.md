@@ -1,6 +1,6 @@
 # Speech pilot · Phase 1A
 
-Open http://127.0.0.1:8000/ after starting `python3 serve_web.py`. In **Settings → Recording**, choose a language, optional local model and preview settings. Choices for the new speech controls reset on reload. Record with consent or import a clip of up to five minutes. There is no automatic owner enrollment.
+Open http://127.0.0.1:8000/ after starting `python3 serve_web.py`. In **Settings → Recording**, choose a language, optional local model and preview settings. Speech preferences persist in this browser outside private mode. Record with consent or import a clip of up to five minutes. There is no automatic owner enrollment.
 
 - **Detect automatically** runs one transcription. **Mixed languages** cuts at low-energy points in 8–16 second windows and detects a language per window. A flagged window may be retried with the other installed model. A fixed language can help monolingual recordings. Short windows can split words and a language change inside one window can still be missed.
 - **Live caption preview** processes the latest eight seconds about every three seconds through the local server. It skips ticks while busy, drops stale results on pause or stop and transcribes the entire recording again on stop. These previews are provisional and do not create notes or execute commands.
@@ -36,8 +36,8 @@ The benchmark prints aggregate metrics and retry notices without transcript text
 
 ## Developer Testing Mode on localhost
 
-Use Recording settings to enable this switch before a consented recording or audio import. The switch starts off on page load. Private mode turns it off. It does not capture Assistant dictation or the live caption stream. The hosted site and Cloudflare gateway have no test storage route.
+Use Recording settings to enable this switch before a consented recording or audio import. The switch starts off and persists through reloads in the same tab session. Private mode turns it off. It does not capture Assistant dictation or the live caption stream. The hosted site and Cloudflare gateway have no test storage route.
 
-Each test creates a timestamped folder under `~/.cache/wingman/developer-runs/` outside the repository and web root. Files are unencrypted. The folder holds original media, a 16 kHz WAV for reproducing the run, a report with raw and reviewed segments, settings, inference times, warnings, errors and the generated note, plus a separate comparison for the other installed Whisper model. The comparison runs in the background without speaker analysis and can be skipped if one is already running. Mixed mode can retry individual segments with the alternate model. Use a fixed language when benchmarking a single model.
+Each test creates a timestamped folder under `~/.cache/wingman/developer-runs/` outside the repository and web root. Files are unencrypted. The folder holds original media, a 16 kHz WAV for reproducing the run, a report with raw and reviewed segments, settings, inference times, warnings, errors and the generated note, plus a separate comparison for each other installed speech model. The comparison runs in the background without speaker analysis and can be skipped if one is already running. Background comparisons never substitute another model. Use a fixed language when benchmarking a single model.
 
 Closing transcript review or choosing Discard removes that test copy. Closing the tab or deleting a regular note does not delete test files. Delete all testing data in Recording settings clears all local test folders while keeping ordinary browser notes. The localhost server checks for files older than 24 hours on startup and every five minutes while running. If it is stopped, the files remain until it runs again.
