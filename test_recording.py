@@ -182,6 +182,16 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual([bool(n.get("uncertain")) for n in result["notes"]],
                          [True, False, False, True])
 
+    def test_never_publish_invented_calendar_dates(self):
+        import recording
+        line = {"id": 1, "text": "Focus on backend for two weeks."}
+        raw = dict(notes=[], schedule=[], actions=[], corrections=[])
+        for group in ("notes", "actions", "schedule"):
+            raw[group].append(dict(title="Backend", text="Focus on backend",
+                                   when="2024-05-28", line_ids=[1]))
+        checked = recording._checked_notes(raw, recording.SCHEMA, [line], {1: line})
+        self.assertFalse(any(checked.values()))
+
     def test_recognition_warnings_require_review(self):
         for warning in ("Weak speech recognition", "Repeated phrase"):
             lines = [{"id": 1, "text": "Review the draft.", "warnings": [warning]}]

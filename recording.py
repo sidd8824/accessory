@@ -75,6 +75,7 @@ be the same speech recognition error. If a phrase is semantically implausible,
 conflicts with nearby text, or only makes sense after a speculative rewrite, leave
 it out of notes. Keep useful surrounding details that stand on their own.
 
+Never convert relative durations into calendar dates. Keep each decision, including what was deferred, in its own note.
 Capture all supported decisions, topics, and useful details. List explicit meeting
 times, milestones, and deadlines under schedule, preserving the words used for
 the date or time. A sentence can continue across lines. If a weekday is
@@ -278,6 +279,12 @@ def _checked_notes(raw, schema, segments, indexed):
                     type(i) is int and i in indexed for i in ids):
                 continue
             item["line_ids"] = list(dict.fromkeys(ids))
+            # Generated calendar dates can silently turn a duration into an invented deadline.
+            source = " ".join(indexed[i]["text"] for i in ids)
+            dates = re.findall(r"(?<!\d)\d{4}[-/]\d{1,2}[-/]\d{1,2}(?!\d)",
+                               " ".join(str(v) for v in item.values()))
+            if any(date not in source for date in dates):
+                continue
             key = json.dumps(item, sort_keys=True)
             if name == "notes" and not isinstance(item["title"], str):
                 raise ValueError("Invalid note title")
