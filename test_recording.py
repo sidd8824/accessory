@@ -192,6 +192,15 @@ class RecordingTests(unittest.TestCase):
         checked = recording._checked_notes(raw, recording.SCHEMA, [line], {1: line})
         self.assertFalse(any(checked.values()))
 
+    def test_hindi_budget_conversion_preserves_source(self):
+        import recording
+        line = {"id": 1, "text": "अब बजट पैंतीस हजार है।"}
+        raw = dict(notes=[dict(title="Budget", text="₹25,000", line_ids=[1])],
+                   schedule=[], actions=[], corrections=[])
+        note, = recording._checked_notes(raw, recording.SCHEMA, [line], {1: line})["notes"]
+        self.assertEqual(note["text"], line["text"])
+        self.assertTrue(note["uncertain"])
+
     def test_recognition_warnings_require_review(self):
         for warning in ("Weak speech recognition", "Repeated phrase"):
             lines = [{"id": 1, "text": "Review the draft.", "warnings": [warning]}]

@@ -268,6 +268,7 @@ def _contains(source, phrase):
 
 def _checked_notes(raw, schema, segments, indexed):
     notes = {}
+    review_lines = set()
     for name in schema["required"]:
         if name == "corrections":
             continue
@@ -285,6 +286,14 @@ def _checked_notes(raw, schema, segments, indexed):
                                " ".join(str(v) for v in item.values()))
             if any(date not in source for date in dates):
                 continue
+            # Do not let a generated conversion of spoken Hindi amounts replace the source.
+            if re.search(r"हज़?ार|लाख|करोड़?|रुपये", source):
+                def digits(value):
+                    return set(re.findall(r"\d+", re.sub(r"(?<=\d),(?=\d)", "", value)))
+                proposed = " ".join(str(v) for k, v in item.items() if k != "line_ids")
+                if digits(proposed) - digits(source):
+                    review_lines.update(ids)
+                    continue
             key = json.dumps(item, sort_keys=True)
             if name == "notes" and not isinstance(item["title"], str):
                 raise ValueError("Invalid note title")
@@ -308,6 +317,9 @@ def _checked_notes(raw, schema, segments, indexed):
             reason = _review_reason(name, item, [indexed[i] for i in item["line_ids"]], fixes, stale)
             if reason:
                 item.update(uncertain=True, reason=reason)
+    for line_id in sorted(review_lines):
+        notes["notes"].append(dict(title="Check spoken amount", text=indexed[line_id]["text"][:500],
+            line_ids=[line_id], uncertain=True, reason="Could not verify the numeric conversion."))
     return notes
 
 
