@@ -861,12 +861,15 @@ async function processAudio() {
         engine = model + " · " + (result.engine ||
           (items.length && items.every(item => item.title === "Transcript excerpt") ? "Excerpts for review" : "Qwen"));
         if (result.critique) {
-          const { state, flagged, omission } = result.critique;
+          const { state, flagged, omission, review_count, checks } = result.critique;
           review = state === "complete"
             ? "Second model flagged " + flagged + (flagged === 1 ? " item." : " items.") +
               (omission ? " Some details may be missing." : "")
             : state === "too long" ? "This recording exceeded the second model’s review limit."
             : "Second model unavailable. Check the details manually.";
+          if (review_count) review = review_count + (review_count === 1 ? " item needs" : " items need") +
+            " review across all checks. " + review;
+          if (checks?.length) review += " " + checks.join(" ");
         }
       } catch (error) {
         $("use-highlights").hidden = false;

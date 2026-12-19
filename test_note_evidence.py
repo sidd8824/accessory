@@ -104,3 +104,14 @@ class ReviewerSelectionTests(unittest.TestCase):
         self.assertNotIn("think", calls[1])
         self.assertEqual(result["critique"]["model"], note_critic.MODEL)
         self.assertTrue(result["schedule"][0]["uncertain"])
+
+    def test_source_audit_catches_critic_blind_spots(self):
+        import note_critic
+        raw = dict(notes=[], actions=[], schedule=[dict(text="Class", when="3:30 PM")],
+                   critique=dict(state="complete", flagged=0, omission=False))
+        lines = [dict(id=1,text="Class 3 30 पीएम पे नही actually four fifteen pm. "
+                                "Ben will check invoices by Friday. Monthly hosting is five hundred rupees.")]
+        result = note_critic.audit(raw, lines)
+        self.assertEqual(len(result["critique"]["checks"]), 3)
+        self.assertTrue(result["critique"]["omission"])
+        self.assertEqual(result["critique"]["review_count"], 1)

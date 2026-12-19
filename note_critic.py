@@ -65,3 +65,45 @@ def review(result, lines, request):
         item.setdefault("reason", "The second model could not confirm this item from the recording.")
     metadata.update(state="complete", flagged=len(unsupported), omission=decision["omission"])
     return result
+
+
+def audit(result, lines):
+    """Check explicit source facts even if the model approved every proposal."""
+    from speech_facts import DAY, INVALID_OWNER, normalize
+    from note_evidence import details
+    metadata = result.setdefault("critique", dict(state="unavailable", model=MODEL))
+    source = normalize(" ".join(l["text"].strip() for l in lines))
+    findings = []
+    entries = [item for group in GROUPS for item in result.get(group, [])]
+    actions = result.get("actions", [])
+    assignments = re.compile(
+        rf"\b([A-Z][\w'-]+) will[.]? ([^.!?;,]{{2,100}}?) by ((?i:{DAY}))\b")
+    for match in assignments.finditer(source):
+        owner, work, day = match.groups()
+        if owner.lower() in INVALID_OWNER or re.search(r"\b(if|maybe|not|or|and|unless|never)\b",work,re.I):
+            continue
+        related = [a for a in actions if (a.get("owner") or "").casefold() == owner.casefold()]
+        if not any(day.casefold() in (a.get("deadline") or "").casefold() for a in related):
+            findings.append(f"Check the task assigned to {owner} by {day}.")
+            for task in related:
+                task.update(uncertain=True, reason=findings[-1])
+    # A rejected clock must not silently become current.
+    rejected = re.findall(r"(\d{1,2}[: ]\d\d\s*[ap]m)\s+(?:पे |पर )?(?:नही|नहीं|nahi)(?=\s|[,.]|$)", source, re.I)
+    rejected += re.findall(r"\bnot (\d{1,2}:\d\d\s*[ap]m)",source,re.I)
+    for clock in rejected:
+        value = details(re.sub(r"^(\d{1,2}) ", r"\1:", clock))[1]
+        for item in result.get("schedule", []):
+            if value & details(item["text"] + " " + (item.get("when") or ""))[1]:
+                item.update(uncertain=True, reason="This time was rejected in the recording.")
+                findings.append("Check the rejected time in the schedule.")
+    for cost in re.finditer(r"\b(monthly|annual|weekly|yearly) ([a-z -]{1,40}) is (₹[\d,]*\d)", source, re.I):
+        frequency, label, amount = cost.groups()
+        if not any(frequency.lower() in n["text"].lower() and label.lower() in n["text"].lower()
+                   and details(amount)[2] <= details(n["text"])[2]
+                   for n in result.get("notes", [])):
+            findings.append(f"Check the {frequency} {label} against the quoted amount.")
+    metadata["checks"] = list(dict.fromkeys(findings))[:8]
+    metadata["review_count"] = sum(bool(item.get("uncertain")) for item in entries)
+    if findings:
+        metadata["omission"] = True
+    return result
