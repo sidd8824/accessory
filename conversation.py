@@ -455,12 +455,12 @@ def qa_session(lines, questions):
         warned = any(l.get("warnings") or l.get("speaker") in ("Unclear", "Mixed / unclear") for l in all_lines)
         if TENTATIVE_REPLY.search(reply_text):
             status = "Tentative"
-        elif PENDING_REPLY.fullmatch(reply_text.strip()):
-            status = "Pending"
-        elif DEFER_REPLY.fullmatch(reply_text.strip()):
-            status = "Deferred"
         elif UNKNOWN.fullmatch(reply_text.strip()):
             status = "Unresolved"
+        elif PENDING_REPLY.fullmatch(reply_text.strip()):
+            status = "Pending"
+        elif DEFER_REPLY.fullmatch(reply_text.strip()) or re.fullmatch(r"let['’]s (?:explore|discuss|review) (?:that|this|it) later[.!]?", reply_text.strip(), re.I):
+            status = "Deferred"
         else:
             status = "Confirmed"
         if questions:
@@ -470,8 +470,8 @@ def qa_session(lines, questions):
             out["questions"].append(q_item)
         # Emit structured schedule/decision notes with explicit status (never stripping uncertainty).
         day_match = SCHEDULE_DAY.search(reply_text)
-        if day_match and re.search(r"\b(?:when|meeting|meet|schedule|date)\b", q_text, re.I):
-            subj = re.sub(r"^when (?:are we |is |will we )?", "", q_text.rstrip("?"), flags=re.I).strip()
+        if day_match and (re.search(r"\b(?:when|meeting|meet|schedule|date)\b", q_text, re.I) or re.match(r"^and (?:the )?", q_text, re.I)):
+            subj = re.sub(r"^(?:when (?:are we |is |will we )?|and (?:the )?)", "", q_text.rstrip("?"), flags=re.I).strip()
             subj = subj[0].upper() + subj[1:] if subj else "Meeting"
             when_val = day_match[1].strip()
             if status == "Tentative":
@@ -489,7 +489,7 @@ def qa_session(lines, questions):
                     sched.update(uncertain=True, reason="Check the schedule against the recording.")
                 out["schedule"].append(sched)
         elif status == "Deferred":
-            topic = re.sub(r"^(?:should we |can we |shall we |do we )", "", q_text.rstrip("?"), flags=re.I).strip()
+            topic = re.sub(r"^(?:should we |can we |shall we |do we |also,?\s*is there any )", "", q_text.rstrip("?"), flags=re.I).strip()
             topic = re.sub(r"\s+today$", "", topic, flags=re.I)
             title = (topic[0].upper() + topic[1:]) if topic else "Deferred decision"
             note = dict(title=title, text=reply_text, status="Deferred", line_ids=ids)
@@ -520,8 +520,11 @@ def preserve_replies(result, lines):
     if "questions" not in result:
         return
     for question, origin, reply, line in unresolved_replies(lines):
-        item = next((q for q in result["questions"] if q["text"] == question
-                     and origin["id"] in q.get("line_ids", []) and not q.get("answer")), None)
+        existing = next((q for q in result["questions"] if q["text"] == question
+                         and origin["id"] in q.get("line_ids", [])), None)
+        if existing is not None and existing.get("answer"):
+            continue
+        item = existing
         if item is None:
             item = dict(text=question, line_ids=[origin["id"]])
             result["questions"].append(item)
