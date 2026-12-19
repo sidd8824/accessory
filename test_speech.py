@@ -1,4 +1,5 @@
 import io
+import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -175,11 +176,13 @@ class SelectiveChecks(unittest.TestCase):
                 compare([line], [0], [self.line(b)])
                 self.assertEqual(bool(line["warnings"]), differs)
 
-    def test_partial_failure_empty_and_budget(self):
+    @patch("speech.subprocess.run", side_effect=OSError)
+    def test_partial_failure_empty_and_budget(self, run):
         from audio_checks import MAX_CLIPS
         lines = [self.line("Pay $9", i*4000, i*4000+1000) for i in range(MAX_CLIPS+1)]
         result, calls = self.checked(4*len(lines), lines, RuntimeError(), [],
                                      *[[self.line("Pay $9", 750, 1750)] for _ in lines])
+        self.assertEqual(run.call_args.args[0].count("-f"), MAX_CLIPS)
         self.assertEqual(len(calls), MAX_CLIPS)
         self.assertEqual(len({c.kwargs["deadline"] for c in calls}), 1)
         self.assertIn("2 of 5", result["notices"][0])
@@ -191,10 +194,44 @@ class SelectiveChecks(unittest.TestCase):
         self.assertNotIn("verification", report)
         self.assertIn("0 of 1", report["notices"][0])
 
-    def test_expired_budget_stops_new_clips(self):
-        lines = [self.line("Pay $9"), self.line("Call Dr. Bose", 5000, 6000)]
-        with patch("speech.time.monotonic", side_effect=[0, 1, 1, 40, 40]):
-            report, calls = self.checked(7, lines, [self.line("Pay $9")])
-        self.assertEqual(len(calls), 1)
+    @staticmethod
+    def write_result(path, start):
+        data = {"result": {"language": "en"}, "transcription": [
+            {"text": "Pay $9", "offsets": {"from": start, "to": start + 1000}}]}
+        Path(path + ".json").write_text(json.dumps(data))
+
+    @patch("speech.subprocess.run")
+    def test_one_process_for_separate_clips(self, run):
+        def decode(args, **kwargs):
+            paths = [args[i+1] for i, arg in enumerate(args) if arg == "-of"]
+            self.assertEqual(len(paths), 2)
+            self.assertEqual(args[args.index("-l")+1], "auto")
+            self.assertNotIn("-nf", args)
+            for path, start in zip(paths, (0, 750)):
+                self.write_result(path, start)
+
+        run.side_effect = decode
+        lines = [self.line("Pay $9"), self.line("Pay $9", 5000, 6000)]
+        report, calls = self.checked(7, lines)
+        run.assert_called_once()
+        self.assertFalse(calls)
+        self.assertFalse(Path(run.call_args.args[0][-1]).parent.exists())
+        other = report["verification"]["segments"]
+        self.assertEqual([(s["id"], s["start_ms"]) for s in other], [(1, 0), (2, 5000)])
+        self.assertTrue(all("Verify numbers and times against audio" in s["warnings"] for s in other))
+
+    @patch("speech.subprocess.run")
+    def test_expired_budget_keeps_finished_clips(self, run):
+        def timeout(args, **kwargs):
+            self.write_result(args[args.index("-of")+1], 0)
+            self.assertEqual(kwargs["timeout"], 29)
+            raise speech.subprocess.TimeoutExpired(args, 29)
+
+        run.side_effect = timeout
+        lines = [self.line("Pay $9"), self.line("Pay $9", 5000, 6000)]
+        with patch("speech.time.monotonic", side_effect=[0, 1, 1, 1, 2, 40, 40]):
+            report, calls = self.checked(7, lines)
+        self.assertFalse(calls)
+        self.assertEqual(report["verification"]["checked_ids"], [1])
         self.assertIn("1 of 2", report["notices"][0])
         self.assertTrue(lines[1]["warnings"])

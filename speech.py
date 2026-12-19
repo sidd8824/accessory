@@ -119,11 +119,23 @@ def decode(raw, offset, duration):
     return segments
 
 
-def recognize(path, model, language, offset, duration, deadline, preview=False):
+def _whisper_args(paths, model, language):
     cli, _ = whisper_paths()
+    args = [str(cli), "-m", str(model), "-l", language, "-ojf"]
+    for path in paths:
+        args.extend(["-f", str(path), "-of", str(path.with_suffix(""))])
+    return args
+
+
+def _read_whisper(path, offset, duration):
+    # Token fragments may split UTF-8 characters. Use the assembled segment text.
+    raw = json.loads(path.with_suffix(".json").read_text(encoding="utf8", errors="replace"))
+    return decode(raw, offset, duration)
+
+
+def recognize(path, model, language, offset, duration, deadline, preview=False):
     out = path.with_suffix(".json")
-    args = [str(cli), "-m", str(model), "-f", str(path), "-l", language,
-            "-ojf", "-of", str(path.with_suffix(""))]
+    args = _whisper_args([path], model, language)
     if preview:
         args.extend(["-bs", "1", "-bo", "1", "-nf"])
     for cpu in (False, True):
@@ -134,9 +146,7 @@ def recognize(path, model, language, offset, duration, deadline, preview=False):
                 break
             subprocess.run(args + (["-ng"] if cpu else []), check=True, capture_output=True,
                            timeout=min(remaining, 85))
-            # Token fragments may split UTF-8 characters. Use the assembled segment text.
-            raw = json.loads(out.read_text(encoding="utf8", errors="replace"))
-            return decode(raw, offset, duration)
+            return _read_whisper(path, offset, duration)
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
             continue
     raise RuntimeError("Local Whisper failed. Try a shorter clip or a different model.")
@@ -279,14 +289,52 @@ def analyze(audio, model="default", language="auto", speakers=False, preview=Fal
                     line["speaker"] = identify(turns, line["start_ms"], line["end_ms"])
             except (RuntimeError, OSError, subprocess.SubprocessError, ValueError):
                 notices.append("Could not separate speakers. Transcript is still available.")
+    _annotate(segments, mixed)
+    return {"segments": segments, "notices": notices, "model": model if model in ASR_MODELS else choices[model].stem,
+            "elapsed_ms": round((time.monotonic()-started)*1000), "duration_ms": len(pcm)//16}
+
+
+def _annotate(segments, mixed):
     for i, line in enumerate(segments, 1):
         line["id"] = i
         if mixed and re.search(r"[\u0600-\u06ff]{3}", line["text"]):
             line["warnings"].append("Check detected script for mixed speech")
         if re.search(r"\d[\d,]*|हजार|हज़ार|लाख|बजे|thousand|lakh|rupees", line["text"], re.I):
             line["warnings"].append("Verify numbers and times against audio")
-    return {"segments": segments, "notices": notices, "model": model if model in ASR_MODELS else choices[model].stem,
-            "elapsed_ms": round((time.monotonic()-started)*1000), "duration_ms": len(pcm)//16}
+
+
+def _batch_recheck(audio, groups, duration, model, language, deadline):
+    """Load Turbo once. Each WAV gets independent language detection and timestamps."""
+    completed = {}
+    with TemporaryDirectory(prefix="wingman-check-") as folder:
+        jobs = {}
+        for start, end, _, _ in groups:
+            if time.monotonic() >= deadline:
+                break
+            clip = _clip(audio, start, end, duration)
+            pcm = samples(clip)
+            if max(map(abs, pcm)) < 66:
+                completed[start, end] = []
+                continue
+            path = Path(folder) / f"{len(jobs)}.wav"
+            path.write_bytes(clip)
+            jobs[path] = (start, end)
+        remaining = deadline - time.monotonic()
+        if jobs and remaining > 0:
+            try:
+                subprocess.run(_whisper_args(jobs, model, language), check=True,
+                               capture_output=True, timeout=remaining)
+            except (OSError, subprocess.SubprocessError):
+                # A timeout or later failure can leave earlier results intact.
+                pass
+            for path, bounds in jobs.items():
+                try:
+                    lines = _read_whisper(path, 0, bounds[1] - bounds[0])
+                    _annotate(lines, False)
+                    completed[bounds] = lines
+                except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                    continue
+    return completed
 
 
 def _clip(audio, start, end, duration):
@@ -314,27 +362,34 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
     if not groups:
         report["notices"].append("Whisper Turbo skipped. No flagged speech to recheck.")
         return report
-    if "turbo" not in models():
+    turbo = models().get("turbo")
+    if turbo is None:
         report["notices"].append("Whisper Turbo unavailable. No speech rechecked.")
         return report
 
     deadline = time.monotonic() + CHECK_SECONDS
     readings, covered = [], set()
-    attempts = 0
-    for start, end, indices, _ in groups:
-        if attempts >= MAX_CLIPS or time.monotonic() >= deadline:
-            break
-        if not 0 < end - start <= MAX_CLIP_MS:
-            continue
-        attempts += 1
+    selected = [g for g in groups if 0 < g[1] - g[0] <= MAX_CLIP_MS][:MAX_CLIPS]
+    check_language = "auto" if language == "mixed" else language
+    completed = {}
+    if len(selected) > 1:
         try:
-            other = analyze(_clip(audio, start, end, duration), model="turbo",
-                            language="auto" if language == "mixed" else language,
-                            retry=False, deadline=deadline)
-        except (RuntimeError, ValueError, OSError, wave.Error, subprocess.SubprocessError):
-            continue
+            completed = _batch_recheck(audio, selected, duration, turbo, check_language, deadline)
+        except (ValueError, OSError, wave.Error):
+            pass
+    for start, end, indices, _ in selected:
+        segments = completed.get((start, end))
+        if segments is None:
+            # Single clip or missing batch output. Retain the normal CPU fallback.
+            if time.monotonic() >= deadline:
+                continue
+            try:
+                segments = analyze(_clip(audio, start, end, duration), model="turbo",
+                                   language=check_language, retry=False, deadline=deadline)["segments"]
+            except (RuntimeError, ValueError, OSError, wave.Error, subprocess.SubprocessError):
+                continue
         absolute = [dict(s, start_ms=start+s["start_ms"], end_ms=start+s["end_ms"])
-                    for s in other["segments"]]
+                    for s in segments]
         matched = compare(lines, indices, absolute)
         if matched:
             covered.update(matched)
