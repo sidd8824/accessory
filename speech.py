@@ -165,7 +165,10 @@ def _decode_qwen(path, model, language):
     if model != ASR_MODELS["qwen-1.7b"]:
         return subprocess.run(args + [str(path), language], capture_output=True,
                               timeout=150, check=True, env=env).stdout
-    if not _worker_lock.acquire(timeout=5):
+    # Two final imports can overlap while the model is cold. Queue briefly
+    # without extending the decode budget or blocking the Whisper preview.
+    expires = time.monotonic() + 150
+    if not _worker_lock.acquire(timeout=25):
         raise RuntimeError("Speech engine busy. Retry after the current recording.")
     try:
         for attempt in range(2):
@@ -178,7 +181,7 @@ def _decode_qwen(path, model, language):
             try:
                 _worker.stdin.write((json.dumps([str(path), language]) + "\n").encode())
                 _worker.stdin.flush()
-                if not select.select([_worker.stdout], [], [], 150)[0]:
+                if not select.select([_worker.stdout], [], [], max(0, expires - time.monotonic()))[0]:
                     _worker.kill()
                     _worker.wait()
                     raise TimeoutError()

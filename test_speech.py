@@ -337,3 +337,21 @@ class OverlapReviewTests(unittest.TestCase):
             self.assertEqual(question["text"], "When is the workshop?")
             self.assertTrue(question["warnings"])
             self.assertEqual(question["id"], 2)
+
+
+class WorkerQueueTests(unittest.TestCase):
+    @patch("speech._worker_lock")
+    @patch("speech._worker")
+    @patch("speech.select.select")
+    def test_wait_counts_against_inference_budget(self, select_ready, worker, lock):
+        worker.poll.return_value = None
+        worker.stdout.readline.return_value = b"[]"
+        select_ready.return_value = ([worker.stdout], [], [])
+        with patch("speech.time.monotonic", side_effect=[10, 22]):
+            self.assertEqual(speech._decode_qwen("sample.wav", speech.ASR_MODELS["qwen-1.7b"], "auto"), b"[]")
+        self.assertEqual(select_ready.call_args.args[-1], 138)
+        lock.release.assert_called_once()
+        lock.acquire.return_value = False
+        with self.assertRaisesRegex(RuntimeError, "busy"):
+            speech._decode_qwen("sample.wav", speech.ASR_MODELS["qwen-1.7b"], "auto")
+        lock.release.assert_called_once()
