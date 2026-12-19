@@ -110,3 +110,34 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(result["actions"][0]["deadline"], "Friday")
         self.assertTrue(result["actions"][0]["uncertain"])
         self.assertFalse(result["schedule"])
+
+
+class ReplyAuditTests(unittest.TestCase):
+    def test_reply_survives_and_omission_is_detected(self):
+        from conversation import preserve_replies
+        from note_critic import audit
+        lines = [dict(id=1, text="Is the license approved?", end_ms=200),
+                 dict(id=2, text="I don't know yet. Can we ask tomorrow?", start_ms=300)]
+        result, _ = extract(lines, True)
+        self.assertTrue(audit(result, lines)["critique"]["omission"])
+        preserve_replies(result, lines)
+        self.assertEqual(result["questions"][0]["answer"], "I don't know yet.")
+        self.assertEqual(result["questions"][0]["line_ids"], [1,2])
+        self.assertNotIn("answer", result["questions"][1])
+        self.assertFalse(audit(result, lines)["critique"]["checks"])
+        lines[1]["start_ms"] = 5000
+        empty = dict(questions=[])
+        preserve_replies(empty, lines)
+        self.assertFalse(empty["questions"])
+
+    def test_unresolved_hinglish_and_questions_disabled(self):
+        from conversation import preserve_replies
+        for reply in ["Pata nahi.", "अभी पता नहीं।", "Not sure yet.", "I don’t know."]:
+            lines = [dict(id=1, text="Approval mila? " + reply, warnings=["noise"])]
+            result = {}
+            preserve_replies(result, lines)
+            self.assertEqual(result, {})
+            result["questions"] = []
+            preserve_replies(result, lines)
+            self.assertTrue(result["questions"][0]["uncertain"])
+            self.assertEqual(result["questions"][0]["answer"], reply)

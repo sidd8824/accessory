@@ -759,7 +759,9 @@ function structured(result, segments) {
         detail:
           key === "corrections"
             ? item.reason
-            : [item.owner, item.deadline, item.when].filter(Boolean).join(" · "),
+            : key === "questions" && item.answer
+              ? [item.status, item.answer].filter(Boolean).join(" · ")
+              : [item.owner, item.deadline, item.when].filter(Boolean).join(" · "),
         source: ids.map((id) => time(segments.find((line) => line.id === id).start_ms)).join(", "),
       });
     }

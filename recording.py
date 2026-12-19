@@ -396,6 +396,8 @@ def reviewed_notes(data):
                 action.update(uncertain=True, reason="A no-send instruction may apply. Check before acting.")
             retained.append(action)
         result["actions"] = retained
+    if questions:
+        conversation.preserve_replies(result, lines)
     return note_critic.audit(note_critic.review(result, lines, _ollama_json), lines)
 
 

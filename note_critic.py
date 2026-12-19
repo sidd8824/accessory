@@ -17,7 +17,7 @@ def review(result, lines, request):
         return result
     transcript = [{"id": l["id"], "text": l["text"]} for l in lines]
     proposals = [dict(index=i, group=group, **{k: v for k,v in item.items()
-                      if k in ("text","title","owner","deadline","when","line_ids")})
+                      if k in ("text","title","owner","deadline","when","line_ids","answer","status")})
                  for i,(group,item) in enumerate(items)]
     content = json.dumps(dict(transcript=transcript, proposals=proposals), ensure_ascii=False)
     # Use the larger reviewer to disambiguate competing owners or changed
@@ -106,6 +106,12 @@ def audit(result, lines):
                    and details(amount)[2] <= details(n["text"])[2]
                    for n in result.get("notes", [])):
             findings.append(f"Check the {frequency} {label} against the quoted amount.")
+    if "questions" in result:
+        from conversation import unresolved_replies
+        for question, origin, reply, line in unresolved_replies(lines):
+            if not any(q["text"] == question and q.get("answer") == reply and q.get("status") == "Unresolved"
+                       and {origin["id"], line["id"]} <= set(q.get("line_ids", [])) for q in result["questions"]):
+                findings.append("Missing unresolved reply near line " + str(line["id"]) + ".")
     metadata["checks"] = list(dict.fromkeys(findings))[:8]
     metadata["review_count"] = sum(bool(item.get("uncertain")) for item in entries)
     if findings:

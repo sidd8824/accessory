@@ -254,7 +254,7 @@ def extract(lines, questions):
 # Explicit repairs are kept verbatim only when the replacement stands on its own.
 # Never turn an unlabelled replacement ("sorry, 4") into a fact without its subject.
 REPAIR = re.compile(r"(?:\b(?:sorry|correction|make that|revised|actually|i mean|correct that to)\b|माफ़? करना)[:, ]+", re.I)
-UNKNOWN = re.compile(r"^(?:i (?:don't know(?: yet)?|have not heard back)|(?:abhi )?pata nahi|still open|"
+UNKNOWN = re.compile(r"^(?:i (?:don['’]t know(?: yet)?|do not know(?: yet)?|have not heard back)|i(?: am|['’]m) not sure(?: yet)?|(?:abhi )?pata nahi(?:n)?|still open|not sure(?: yet)?|"
                      r"पता नहीं|अभी पता नहीं|let me think|good point,? still open)[.।!]*$", re.I)
 
 
@@ -384,3 +384,34 @@ def dialogue(line, questions):
             out["actions"] = task["actions"]
             out["notes"].append(dict(source, title="Availability", text=parts[0]))
             return out
+
+
+def unresolved_replies(lines):
+    """Find direct replies independently of the extraction/model path."""
+    previous = None
+    for line in lines:
+        for part in BOUNDARY.split(line["text"].strip()):
+            if previous and UNKNOWN.fullmatch(part):
+                question, origin = previous
+                end, start = origin.get("end_ms"), line.get("start_ms")
+                if origin is line or (origin["id"] + 1 == line["id"] and isinstance(end, int)
+                                      and isinstance(start, int) and 0 <= start - end <= 4000):
+                    yield question, origin, part, line
+            previous = (part, line) if part.endswith("?") else None
+
+
+def preserve_replies(result, lines):
+    """Attach a quoted uncertainty to its question without inferring yes or no."""
+    if "questions" not in result:
+        return
+    for question, origin, reply, line in unresolved_replies(lines):
+        item = next((q for q in result["questions"] if q["text"] == question
+                     and origin["id"] in q.get("line_ids", []) and not q.get("answer")), None)
+        if item is None:
+            item = dict(text=question, line_ids=[origin["id"]])
+            result["questions"].append(item)
+        item.update(answer=reply, status="Unresolved")
+        if line["id"] not in item["line_ids"]:
+            item["line_ids"].append(line["id"])
+        if any(l.get("warnings") or l.get("speaker") in ("Unclear", "Mixed / unclear") for l in (origin, line)):
+            item.update(uncertain=True, reason="Check the question and its reply together.")
