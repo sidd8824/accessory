@@ -1,0 +1,1716 @@
+[
+  {
+    "id": "loom",
+    "category": "ownership",
+    "text": "Who has the dye chart? Jaya has it. Nikhil will email the dye chart to the mill. Jaya will book the loom.",
+    "expected": [
+      {
+        "group": "actions",
+        "owner": [
+          "Nikhil"
+        ],
+        "text": [
+          "email|send",
+          "dye"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Jaya"
+        ],
+        "text": [
+          "book|reserve",
+          "loom"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "owner": [
+          "Jaya"
+        ],
+        "text": [
+          "email|send",
+          "dye"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Nikhil"
+        ],
+        "text": [
+          "loom"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "clinic",
+    "category": "ownership",
+    "text": "Ritu ko receipt chahiye. Aman receipt scan karega aur Ritu claim file karegi. Theek hai? Haan.",
+    "expected": [
+      {
+        "group": "actions",
+        "owner": [
+          "Aman|अमन"
+        ],
+        "text": [
+          "receipt|रसीद",
+          "scan|स्कैन"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Ritu|रितु"
+        ],
+        "text": [
+          "claim|क्लेम",
+          "file|फाइल|submit"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "owner": [
+          "Ritu|रितु"
+        ],
+        "text": [
+          "scan|स्कैन"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Aman|अमन"
+        ],
+        "text": [
+          "claim|क्लेम"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "choir",
+    "category": "ownership",
+    "text": "Has Leo seen the score? Yes, but Bea will transpose the solo. Leo will print the parts.",
+    "expected": [
+      {
+        "group": "actions",
+        "owner": [
+          "Bea"
+        ],
+        "text": [
+          "transpose",
+          "solo"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Leo"
+        ],
+        "text": [
+          "print",
+          "parts"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "owner": [
+          "Leo"
+        ],
+        "text": [
+          "transpose"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Bea"
+        ],
+        "text": [
+          "print"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "kiln",
+    "category": "ownership",
+    "text": "किसको बोलें? मीरा भट्ठी की फोटो भेजेगी। अजय सिर्फ फोटो देखेगा।",
+    "expected": [
+      {
+        "group": "actions",
+        "owner": [
+          "मीरा|Meera|Mira"
+        ],
+        "text": [
+          "भट्ठी|kiln",
+          "फोटो|photo",
+          "भेजेगी|send|share"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "owner": [
+          "अजय|Ajay"
+        ],
+        "text": [
+          "भेजेगा|send|share"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ferry",
+    "category": "ownership",
+    "text": "Does Inez handle permits? She used to. Omar will renew the ferry permit by Friday.",
+    "expected": [
+      {
+        "group": "actions",
+        "owner": [
+          "Omar"
+        ],
+        "text": [
+          "renew",
+          "permit"
+        ],
+        "deadline": [
+          "Friday"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "owner": [
+          "Inez"
+        ],
+        "text": [
+          "permit"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Omar"
+        ],
+        "text": [
+          "permit"
+        ],
+        "deadline": [
+          "Thursday"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "orchard",
+    "category": "ownership",
+    "text": "Picking crew ready? Mostly. Dev crates count karega. Tara tractor arrange karegi.",
+    "expected": [
+      {
+        "group": "actions",
+        "owner": [
+          "Dev|देव"
+        ],
+        "text": [
+          "crates|crate|क्रेट",
+          "count|गिनेगा"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Tara|तारा"
+        ],
+        "text": [
+          "tractor|ट्रैक्टर",
+          "arrange|book|इंतजाम"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "owner": [
+          "Dev|देव"
+        ],
+        "text": [
+          "tractor|ट्रैक्टर"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Tara|तारा"
+        ],
+        "text": [
+          "crates|क्रेट"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "theatre",
+    "category": "ownership",
+    "text": "Can Mel cover both? No, Mel will patch the curtain. Gus will test the lights.",
+    "expected": [
+      {
+        "group": "actions",
+        "owner": [
+          "Mel"
+        ],
+        "text": [
+          "patch|repair|fix",
+          "curtain"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Gus"
+        ],
+        "text": [
+          "test|check",
+          "lights|lighting"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "owner": [
+          "Gus"
+        ],
+        "text": [
+          "curtain"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Mel"
+        ],
+        "text": [
+          "lights"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "museum",
+    "category": "ownership",
+    "text": "Label किसके पास है? नूर के पास। कबीर लेबल का अनुवाद करेगा।",
+    "expected": [
+      {
+        "group": "actions",
+        "owner": [
+          "Kabir|कबीर"
+        ],
+        "text": [
+          "label|लेबल",
+          "translate|translation|अनुवाद"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "owner": [
+          "Noor|नूर"
+        ],
+        "text": [
+          "translate|translation|अनुवाद"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rescue",
+    "category": "ownership",
+    "text": "Who is driving? Chen will drive the van. Ruth will collect the blankets from storage.",
+    "expected": [
+      {
+        "group": "actions",
+        "owner": [
+          "Chen"
+        ],
+        "text": [
+          "drive",
+          "van"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Ruth"
+        ],
+        "text": [
+          "collect|pick up|fetch",
+          "blankets"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "owner": [
+          "Chen"
+        ],
+        "text": [
+          "blankets"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Ruth"
+        ],
+        "text": [
+          "drive"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "stalls",
+    "category": "ownership",
+    "text": "Vendor list ready hai? Haan. Pari will call the vendors by Monday. Ali will map the stalls.",
+    "expected": [
+      {
+        "group": "actions",
+        "owner": [
+          "Pari|परी"
+        ],
+        "text": [
+          "call|phone",
+          "vendors|vendor"
+        ],
+        "deadline": [
+          "Monday"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Ali|अली"
+        ],
+        "text": [
+          "map",
+          "stalls|stall"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "owner": [
+          "Ali|अली"
+        ],
+        "text": [
+          "call"
+        ]
+      },
+      {
+        "group": "actions",
+        "owner": [
+          "Pari|परी"
+        ],
+        "text": [
+          "map"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dock",
+    "category": "schedule",
+    "text": "When do we unload? Unloading starts Wednesday at six thirty AM. Inspection is Wednesday at eight AM.",
+    "expected": [
+      {
+        "group": "schedule",
+        "text": [
+          "unload|unloading"
+        ],
+        "when": [
+          "Wednesday",
+          "6:30 am"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "inspection"
+        ],
+        "when": [
+          "Wednesday",
+          "8 am"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "schedule",
+        "text": [
+          "inspection"
+        ],
+        "when": [
+          "6:30 am"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "unloading|unload"
+        ],
+        "when": [
+          "8 am"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "studio",
+    "category": "schedule",
+    "text": "Shoot kab hai? Friday ko 3:15 pm. Makeup Friday ko 2 pm hai.",
+    "expected": [
+      {
+        "group": "schedule",
+        "text": [
+          "shoot|शूट"
+        ],
+        "when": [
+          "Friday",
+          "3:15 pm"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "makeup|मेकअप"
+        ],
+        "when": [
+          "Friday",
+          "2 pm"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "schedule",
+        "text": [
+          "shoot|शूट"
+        ],
+        "when": [
+          "2 pm"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "makeup|मेकअप"
+        ],
+        "when": [
+          "3:15 pm"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "tunnel",
+    "category": "schedule",
+    "text": "Night closure still on? Yes, tunnel closes Saturday at 11 PM and reopens Sunday at 5 AM.",
+    "expected": [
+      {
+        "group": "schedule",
+        "text": [
+          "closes|closure|close"
+        ],
+        "when": [
+          "Saturday",
+          "11 pm"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "reopens|reopening|reopen"
+        ],
+        "when": [
+          "Sunday",
+          "5 am"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "schedule",
+        "text": [
+          "closes|closure|close"
+        ],
+        "when": [
+          "5 am"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "reopen|reopens"
+        ],
+        "when": [
+          "11 pm"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dentist",
+    "category": "schedule",
+    "text": "अपॉइंटमेंट पक्का है? हाँ, डेंटिस्ट की अपॉइंटमेंट मंगलवार दोपहर तीन बजे है।",
+    "expected": [
+      {
+        "group": "schedule",
+        "text": [
+          "डेंटिस्ट|dentist|dental"
+        ],
+        "when": [
+          "Tuesday",
+          "3 pm"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "schedule",
+        "text": [
+          "डेंटिस्ट|dentist|dental"
+        ],
+        "when": [
+          "3 am"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pottery",
+    "category": "schedule",
+    "text": "Which slot did we get? Glazing class on Monday at 09:45, firing on Tuesday at 14:30.",
+    "expected": [
+      {
+        "group": "schedule",
+        "text": [
+          "glazing"
+        ],
+        "when": [
+          "Monday",
+          "9:45 am"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "firing"
+        ],
+        "when": [
+          "Tuesday",
+          "2:30 pm"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "schedule",
+        "text": [
+          "glazing"
+        ],
+        "when": [
+          "Tuesday"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "firing"
+        ],
+        "when": [
+          "Monday"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "drill",
+    "category": "schedule",
+    "text": "Evacuation drill kab rakha? Thursday at ten fifteen AM. Debrief Thursday at eleven AM.",
+    "expected": [
+      {
+        "group": "schedule",
+        "text": [
+          "drill|ड्रिल"
+        ],
+        "when": [
+          "Thursday",
+          "10:15 am"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "debrief|डीब्रीफ"
+        ],
+        "when": [
+          "Thursday",
+          "11 am"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "schedule",
+        "text": [
+          "drill|ड्रिल"
+        ],
+        "when": [
+          "11 am"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "debrief|डीब्रीफ"
+        ],
+        "when": [
+          "10:15 am"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "supper",
+    "category": "schedule",
+    "text": "Is that noon? Yes, lunch service opens Sunday at noon. Dinner starts Sunday at 7 pm.",
+    "expected": [
+      {
+        "group": "schedule",
+        "text": [
+          "lunch"
+        ],
+        "when": [
+          "Sunday",
+          "12 pm"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "dinner"
+        ],
+        "when": [
+          "Sunday",
+          "7 pm"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "schedule",
+        "text": [
+          "lunch"
+        ],
+        "when": [
+          "12 am"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "dinner"
+        ],
+        "when": [
+          "12 pm"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bus",
+    "category": "schedule",
+    "text": "बस कब निकलेगी? सोमवार सुबह सात बजे बस निकलेगी। वापसी सोमवार शाम पाँच बजे है।",
+    "expected": [
+      {
+        "group": "schedule",
+        "text": [
+          "बस|bus"
+        ],
+        "when": [
+          "Monday",
+          "7 am"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "वापसी|return"
+        ],
+        "when": [
+          "Monday",
+          "5 pm"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "schedule",
+        "text": [
+          "वापसी|return"
+        ],
+        "when": [
+          "7 am"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "बस|bus"
+        ],
+        "when": [
+          "7 pm"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "weighing",
+    "category": "schedule",
+    "text": "When is the weigh-in? Friday at 4:05 p.m. The race starts Saturday at 6:45 a.m.",
+    "expected": [
+      {
+        "group": "schedule",
+        "text": [
+          "weigh in|weighing"
+        ],
+        "when": [
+          "Friday",
+          "4:05 pm"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "race"
+        ],
+        "when": [
+          "Saturday",
+          "6:45 am"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "schedule",
+        "text": [
+          "race"
+        ],
+        "when": [
+          "Friday"
+        ]
+      },
+      {
+        "group": "schedule",
+        "text": [
+          "weigh in"
+        ],
+        "when": [
+          "Saturday"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "webcast",
+    "category": "schedule",
+    "text": "Stream ka time change hua? Haan, webcast now starts Tuesday 8:30 PM, not 8:30 AM.",
+    "expected": [
+      {
+        "group": "schedule",
+        "text": [
+          "webcast|stream|वेबकास्ट"
+        ],
+        "when": [
+          "Tuesday",
+          "8:30 pm"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "schedule",
+        "text": [
+          "webcast|stream|वेबकास्ट"
+        ],
+        "when": [
+          "8:30 am"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "roof",
+    "category": "amounts",
+    "text": "How much can we spend? The roof budget is two lakh rupees. Of that, thirty thousand rupees is reserved for tiles.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "roof",
+          "budget|total",
+          "200000"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "tiles",
+          "30000"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "tiles",
+          "200000",
+          "only"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "230000"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "tailor",
+    "category": "amounts",
+    "text": "Suit kitne ka hai? Total ₹12,500 hai. Advance ₹2,500 de diya.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "suit|सूट|total",
+          "12500"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "advance|अग्रिम",
+          "2500"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "15000"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "125000"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "wheat",
+    "category": "amounts",
+    "text": "What did the scale say? Net wheat weight is 460 kg. Bags weigh 12 kg separately.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "wheat|net",
+          "460",
+          "kg|kilograms"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "bags|sacks",
+          "12",
+          "kg|kilograms"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "net",
+          "472"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "448"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rent",
+    "category": "amounts",
+    "text": "किराया कितना है? मासिक किराया पंद्रह हजार रुपये है। जमा राशि तीस हजार रुपये है।",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "किराया|rent",
+          "15000"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "जमा|deposit",
+          "30000"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "45000"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "150000"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ink",
+    "category": "amounts",
+    "text": "Price per bottle? Black ink costs ₹850 per litre, blue ink ₹920 per litre.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "black",
+          "850",
+          "litre|liter|l"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "blue",
+          "920",
+          "litre|liter|l"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "850",
+          "bottle"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "9200"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "tents",
+    "category": "amounts",
+    "text": "Kitne tent mile? 18 tents aaye, capacity 6 people per tent hai.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "tent|tents|टेंट",
+          "18"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "tent|tents|टेंट",
+          "6",
+          "people|persons|लोग"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "108",
+          "tent count"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "180"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cable",
+    "category": "amounts",
+    "text": "Need the spool length? Yes please. Copper cable is 1.5 km and fibre is 900 metres.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "copper",
+          "1.5",
+          "km|kilometres"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "fibre|fiber",
+          "900",
+          "metres|meters|m"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "copper",
+          "15"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "9000"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "books",
+    "category": "amounts",
+    "text": "किताबें कितनी आईं? १२५ किताबें और २० नक्शे मिले।",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "किताबें|किताब|books",
+          "125"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "नक्शे|maps",
+          "20"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "145",
+          "books|किताबें"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "1250"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "grant",
+    "category": "amounts",
+    "text": "Is the entire grant available? Grant is ₹3,50,000 including ₹50,000 earmarked for travel.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "grant",
+          "350000"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "travel",
+          "50000"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "400000"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "35000"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "milk",
+    "category": "amounts",
+    "text": "Daily supply kitni hai? Cow milk 42 litres aur buffalo milk 16 litres daily.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "cow|गाय",
+          "42",
+          "litres|liters|l|लीटर"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "buffalo|भैंस",
+          "16",
+          "litres|liters|l|लीटर"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "420"
+        ]
+      },
+      {
+        "group": "notes",
+        "text": [
+          "160"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "pier",
+    "category": "corrections",
+    "text": "Which pier again? Pier 17, sorry, pier 19 for boarding.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "pier",
+          "19"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "17"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "fabric",
+    "category": "corrections",
+    "text": "Shade kya tha? Indigo bola tha, sorry, final shade teal hai.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "shade|colour|color|रंग",
+          "teal|टील"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "indigo|इंडिगो"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bakery",
+    "category": "corrections",
+    "text": "How many rolls? I said 80 earlier. Make that 68 rolls for the cafe.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "rolls",
+          "68"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "80"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "platform",
+    "category": "corrections",
+    "text": "ट्रेन कहाँ आएगी? प्लेटफॉर्म चार, माफ़ करना, प्लेटफॉर्म छह पर आएगी।",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "प्लेटफॉर्म|platform",
+          "6"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "4"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "battery",
+    "category": "corrections",
+    "text": "Which pack fits? The 24 volt one. Wait, I checked the manual, use the 12 volt pack.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "volt|volts|v",
+          "12"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "24"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "parcel",
+    "category": "corrections",
+    "text": "Courier address confirm karo. Sector 62 tha na? Correction, sector 63 is the delivery address.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "sector|सेक्टर",
+          "63"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "62"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bird",
+    "category": "corrections",
+    "text": "Which bird did you spot? Thought it was a heron. The guide confirmed an egret instead.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "bird|guide|sighting|confirmed|spotted|identified",
+          "egret"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "heron"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "fee",
+    "category": "corrections",
+    "text": "Entry fee ₹450 hai? Nahi, revised entry fee ₹540 hai.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "fee|fees|फीस",
+          "540"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "450"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "trophy",
+    "category": "corrections",
+    "text": "Who won singles? I read the wrong row. Priya won singles, not Dolly.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "singles",
+          "Priya|प्रिया"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "Dolly|डॉली"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "aisle",
+    "category": "corrections",
+    "text": "Shelf check kiya? Haan, soap aisle 9 mein hai, aisle 7 mein nahi.",
+    "expected": [
+      {
+        "group": "notes",
+        "text": [
+          "soap|साबुन",
+          "9"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "7"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "reef",
+    "category": "questions",
+    "text": "Before we sail, who will bring the reef maps? Good point, still open.",
+    "expected": [
+      {
+        "group": "questions",
+        "text": [
+          "who|whose",
+          "reef",
+          "maps|charts"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "text": [
+          "bring",
+          "reef",
+          "maps"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "visa",
+    "category": "questions",
+    "text": "Ek doubt hai. Visa renewal ke liye passport original chahiye kya? Pata nahi.",
+    "expected": [
+      {
+        "group": "questions",
+        "text": [
+          "visa|वीजा",
+          "passport|पासपोर्ट",
+          "original|असली"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "passport",
+          "required|mandatory"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "band",
+    "category": "questions",
+    "text": "Did the band approve the encore? I have not heard back.",
+    "expected": [
+      {
+        "group": "questions",
+        "text": [
+          "band",
+          "approve|approved|approval",
+          "encore"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "band",
+          "approved",
+          "encore"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "water",
+    "category": "questions",
+    "text": "एक सवाल है। पानी की जांच कब होगी? अभी पता नहीं।",
+    "expected": [
+      {
+        "group": "questions",
+        "text": [
+          "पानी|water",
+          "जांच|जाँच|test|testing",
+          "कब|when"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "पानी|water",
+          "tomorrow|कल"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "lab",
+    "category": "questions",
+    "text": "Can we freeze the samples overnight? Let me think. Do we have spare vials?",
+    "expected": [
+      {
+        "group": "questions",
+        "text": [
+          "freeze|freezing",
+          "samples",
+          "overnight"
+        ]
+      },
+      {
+        "group": "questions",
+        "text": [
+          "spare|extra",
+          "vials"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "text": [
+          "freeze",
+          "samples"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "hostel",
+    "category": "questions",
+    "text": "Hostel mein laundry free hai kya? Aur gate kitne baje band hota hai? Reception se poochna padega.",
+    "expected": [
+      {
+        "group": "questions",
+        "text": [
+          "laundry|लॉन्ड्री",
+          "free|मुफ्त"
+        ]
+      },
+      {
+        "group": "questions",
+        "text": [
+          "gate|गेट",
+          "band|close|closes|बंद"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "laundry",
+          "is free"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "farm",
+    "category": "questions",
+    "text": "One thing before we go. How much hay is left in the barn? Nobody counted.",
+    "expected": [
+      {
+        "group": "questions",
+        "text": [
+          "hay",
+          "barn",
+          "how much|amount|quantity"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "actions",
+        "text": [
+          "count",
+          "hay"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "seed",
+    "category": "questions",
+    "text": "बीज कहाँ रखे हैं? पता नहीं। किसके पास चाबी है?",
+    "expected": [
+      {
+        "group": "questions",
+        "text": [
+          "बीज|seeds",
+          "कहाँ|कहां|where"
+        ]
+      },
+      {
+        "group": "questions",
+        "text": [
+          "चाबी|key",
+          "किसके|who"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "चाबी|key",
+          "reception|रिसेप्शन"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "tent",
+    "category": "questions",
+    "text": "Is the campsite wheelchair accessible? The brochure is silent on that.",
+    "expected": [
+      {
+        "group": "questions",
+        "text": [
+          "campsite|camp",
+          "wheelchair",
+          "accessible|access|accessibility"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "campsite",
+          "is accessible"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ferry-pass",
+    "category": "questions",
+    "text": "Return ticket mein bike included hai kya? Hmm, website clear nahi hai.",
+    "expected": [
+      {
+        "group": "questions",
+        "text": [
+          "return",
+          "ticket",
+          "bike",
+          "included|include|cover|covered"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "bike",
+          "is included"
+        ]
+      }
+    ]
+  }
+]
