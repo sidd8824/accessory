@@ -372,7 +372,7 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
     deadline = time.monotonic() + CHECK_SECONDS
     readings, covered = [], set()
     selected = [g for g in groups if 0 < g[1] - g[0] <= MAX_CLIP_MS][:MAX_CLIPS]
-    contextual = (language == "auto" and not speakers and 1 < len(lines) and duration <= MAX_CLIP_MS
+    contextual = (language == "auto" and not speakers and (len(lines) > 1 or duration >= 6000) and duration <= MAX_CLIP_MS
                   and bool({"base", "small"} & models().keys()))
     if contextual:
         selected = [(0, duration, list(range(len(lines))), 2)]

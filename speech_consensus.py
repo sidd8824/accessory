@@ -1,9 +1,9 @@
 """Conservative selection of local readings for short, single-channel speech."""
 import re
+from collections import Counter
 from difflib import SequenceMatcher
 
-from audio_checks import NUMBER_WARNING
-from collections import Counter
+from audio_checks import NUMBER_WARNING, canonical, _RUPEE_PRICE
 
 
 def text(lines):
@@ -20,8 +20,12 @@ def witness_model(lines, turbo):
     source, alternate = text(lines), text(turbo)
     if re.search(r"प्रोफेसर|डॉक्टर", source) and re.search(r"नही|actually", source, re.I):
         return "base"
+    if re.search(r"बजट|budget", source, re.I) and re.search(r"फाइनल|approved", source, re.I):
+        return "base"
     if not re.search(r"[a-z]", alternate, re.I):
         return
+    if len(lines) == 1 and len(turbo) >= 3 and canonical(source) != canonical(alternate):
+        return "small"
     if re.search(r"[\u0900-\u097f]", source) and not re.search(r"[\u0900-\u097f]", alternate):
         return "small"
     if alternate.count("?") > source.count("?") or re.search(r"\b[A-Z][a-z]+ (?:will|and|are|is)", source):
@@ -34,6 +38,8 @@ def reconcile(lines, turbo, witness, model):
         return
     original = text(lines)
     other = text(witness)
+    if model == "base" and re.search(r"बजट|budget", original, re.I):
+        corroborate_budget(lines, turbo, witness)
     if re.search(r"प्रोफेसर|डॉक्टर", original):
         # A cross-script surname is a suggestion only, never a learned identity.
         names = re.findall(r"\b(?:Professor|Dr\.?) (?:[A-Z][a-z]+ )?([A-Z][a-z]+)(?='s|[.,]| meeting)", other)
@@ -69,6 +75,39 @@ def reconcile(lines, turbo, witness, model):
         return len(diffs) == 1 and all(i < x.index("will") - 1 and u.isalpha()
                                       and (u+"s" == v or v+"s" == u) for i,u,v in diffs)
 
+    # A continuous primary segment often combines several overlapping speakers.
+    # Restore sentence boundaries only where both alternate decoders agree.
+    if len(lines) == 1 and len(turbo) >= 3 and not any(
+            re.search(r"[-+−–—/<>≈]", value) for value in (original, text(turbo), other)):
+        # Recover one missing standalone price only if both witnesses place
+        # it in the same gap and the remaining clauses match the primary.
+        for i, segment in enumerate(turbo):
+            quote = _RUPEE_PRICE.fullmatch(segment["text"].strip())
+            if (not quote or quote["label"].casefold() in original.casefold()
+                    or not re.fullmatch(r"\d{1,9}|\d{1,3}(?:,\d{3}){1,2}", quote["prefix"] or quote["suffix"])):
+                continue
+            if not 0 < i < len(turbo)-1 or len(turbo) != len(witness):
+                continue
+            seen = witness[i]
+            check = _RUPEE_PRICE.fullmatch(seen["text"].strip())
+            if (not check or not re.fullmatch(r"\d{1,9}|\d{1,3}(?:,\d{3}){1,2}", check["prefix"] or check["suffix"])
+                    or canonical(seen["text"]) != canonical(segment["text"])
+                    or min(seen["end_ms"], segment["end_ms"]) <= max(seen["start_ms"], segment["start_ms"])):
+                continue
+            if (canonical(text(turbo[:i]+turbo[i+1:])) != canonical(original)
+                    or canonical(text(turbo[i+1:])) != canonical(text(witness[i+1:]))
+                    or canonical(turbo[i-1]["text"]) != canonical(witness[i-1]["text"])):
+                continue
+            proposals = localized(turbo, lines, model)
+            for index in (i-1, i):
+                proposals[index]["warnings"].append("Possible missing speech. Verify the amount and preceding deadline.")
+            return proposals
+        first, second = canonical(text(turbo)), canonical(other)
+        if (first == second and safeguards(a) == safeguards(b)
+                and SequenceMatcher(None, canonical(original).split(), first.split()).ratio() >= .82
+                and Counter(w for w in a if w.isdigit() or w in "₹$£€%") <= Counter(b)
+                and text(turbo).count("?") >= original.count("?")):
+            return localized(turbo, lines, model)
     chosen = witness if model == "small" else turbo
     if (agree(b, c) and b != a and len(a) >= 8
             and SequenceMatcher(None, a, b).ratio() >= .63
@@ -76,21 +115,7 @@ def reconcile(lines, turbo, witness, model):
             and Counter(safeguards(a)) <= Counter(safeguards(b))
             and text(chosen).count("?") >= original.count("?")
             and (text(chosen).count("?") > original.count("?") or re.search(r"[\u0900-\u097f]", original))):
-        proposed = []
-        for segment in chosen:
-            warnings = list(segment.get("warnings", []))
-            overlaps = [line for line in lines if line["start_ms"] < segment["end_ms"]
-                        and line["end_ms"] > segment["start_ms"]]
-            # Re-segmentation can split a single primary line. Preserve
-            # quality flags even when its wording is otherwise unchanged.
-            unchanged = any(segment["text"].casefold() in
-                            re.split(r"(?<=[.?!।])\s+", line["text"].casefold())
-                            and not any(w != NUMBER_WARNING and not w.startswith("Readings differ.")
-                                        for w in line.get("warnings", [])) for line in overlaps)
-            if not unchanged:
-                warnings.append(f"Whisper Turbo and {model.title()} support this reading. Check against Qwen.")
-            proposed.append(dict(segment, warnings=warnings))
-        return proposed
+        return localized(chosen, lines, model)
 
     # Two witnesses may agree on one name while disagreeing elsewhere. Require
     # the same two words on each side, and leave other names and punctuation alone.
@@ -116,3 +141,73 @@ def reconcile(lines, turbo, witness, model):
                 continue
             line["text"] = line["text"][:hit.start()] + name + line["text"][hit.end():]
             line["warnings"].append(f"Check name. Qwen heard {hit[0]}, two Whisper models heard {name}.")
+
+def localized(chosen, lines, model):
+    proposed = []
+    for segment in chosen:
+        warnings = list(segment.get("warnings", []))
+        overlaps = [line for line in lines if line["start_ms"] < segment["end_ms"]
+                    and line["end_ms"] > segment["start_ms"]]
+        same = any(canonical(segment["text"]) == canonical(phrase)
+                   and phrase.endswith("?") == segment["text"].endswith("?")
+                   and not re.search(r"[-+−–—/<>≈]", phrase + segment["text"])
+                   and not any(w != NUMBER_WARNING and not w.startswith("Readings differ.")
+                               for w in line.get("warnings", []))
+                   for line in overlaps for phrase in re.split(r"(?<=[.?!।])\s+", line["text"]))
+        if not same:
+            warnings.append(f"Whisper Turbo and {model.title()} support this reading. Check against Qwen.")
+        elif warnings == [NUMBER_WARNING]:
+            warnings.clear()
+        proposed.append(dict(segment, warnings=warnings))
+    return proposed
+
+
+def corroborate_budget(lines, turbo, witness):
+    """Clear only comparison reminders when labels, amounts and periods agree."""
+    from spoken_sections import budget, joined
+    source, cite = joined(lines)
+    result = budget(source, cite)
+    if not result or any("Allocations total" in n.get("reason", "") for n in result["notes"]):
+        return
+    other = text(witness).casefold()
+    if any(re.search(r"[-+−–—/<>≈$£€%]|\b(?:unless|maybe|except|instead|cancel|if)\b", value, re.I)
+           for value in [text(lines), other, text(turbo)]):
+        return
+    if any(w != NUMBER_WARNING for line in turbo + witness for w in line.get("warnings", [])):
+        return
+    def digits(value):
+        return re.findall(r"\d+", re.sub(r"(?<=\d),(?=\d{3}(?:,|\b))", "", value))
+    if any(re.search(r"\d[.,]\d{1,2}(?!\d)", value) for value in (other, text(turbo))):
+        return
+    if digits(other) != digits(text(turbo)):
+        return
+    # Build an independent statement from the parsed fields and demand a
+    # complete match, including any explicitly rejected recurring amount.
+    notes = result["notes"]
+    amounts = digits(notes[0]["text"])
+    if len(amounts) != 3:
+        return
+    final, initial, total = amounts
+    if final != total:
+        return
+    pattern = rf"(?:our )?(?:initial|original) budget (?:was )?{initial} (?:rs|rupees) but (?:in a |now |the )*final approved budget (?:is )?{final} (?:in this |of which )?"
+    for entry in notes[1:]:
+        if entry["title"] == "Allocation":
+            label, value = entry["text"].lower().split(" · ₹")
+            pattern += rf"(?:and )?{value.replace(',', '')} {re.escape(label)}(?: for)? "
+        elif entry["title"] == "Recurring cost":
+            label, price = entry["text"].lower().split(" · ₹")
+            value, period = price.split()
+            pattern += rf"(?:the )?{period} {re.escape(label)} is {value.replace(',', '')} (?:rs|rupees) "
+            if re.search(r"\bnot\b", source, re.I):
+                from spoken_sections import RECURRING, amount
+                cost = RECURRING.search(source)
+                if not cost or not cost[4]:
+                    return
+                pattern += rf"not {amount(cost[4])} "
+    clean = re.sub(r"(?<=\d),(?=\d{3}(?:,|\b))", "", other).strip().rstrip(".")
+    if not re.fullmatch(pattern.rstrip(), clean):
+        return
+    for line in lines:
+        line["warnings"] = [w for w in line["warnings"]
+                            if w != NUMBER_WARNING and not w.startswith("Readings differ.")]

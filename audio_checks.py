@@ -55,6 +55,7 @@ def review_clips(lines, duration):
 
 
 def canonical(text):
+    text = re.sub(r"(?<![\d.:])([01]?\d)\.([0-5]\d)(?=\s*[ap]\.?m\.?(?!\w))", r"\1:\2", text, flags=re.I)
     text = normalize(text).casefold()
     text = re.sub(r"(?<=\d),(?=\d)", "", text)
     text = re.sub(r"(?:\bper |\ba |/\s*)(month|year|week|day)\b",
@@ -91,8 +92,7 @@ def compare(lines, indices, readings):
     for targets, hits in spans:
         primary = canonical(" ".join(lines[i]["text"] for i in targets))
         secondary = canonical(" ".join(readings[j]["text"] for j in sorted(hits)))
-        # Only retire the generic reminder on literal agreement. Canonical
-        # matching alone may hide a sign, punctuation or unit discrepancy.
+        # Literal agreement permits even a very short standalone number.
         if len(targets) == len(hits) == 1:
             line, other = lines[targets[0]], readings[next(iter(hits))]
             literal = line["text"].strip()
@@ -103,6 +103,19 @@ def compare(lines, indices, readings):
                     and abs(line["start_ms"] - other["start_ms"]) <= CONTEXT_MS
                     and abs(line["end_ms"] - other["end_ms"]) <= CONTEXT_MS):
                 line["warnings"].clear()
+        # Dots in clocks and words in prices are common formatting differences.
+        # Require the complete passage and its units to agree. Preserve all
+        # warnings on signs, ranges, weak speech and ambiguous speakers.
+        if (primary and primary == secondary and len(primary.split()) >= 3
+                and all(not (set(l.get("warnings", [])) - {NUMBER_WARNING})
+                        and l.get("speaker") not in ("Unclear", "Mixed / unclear")
+                        and not re.search(r"[-+−–—/<>≈]|\d,\d{1,2}(?!\d)", l["text"])
+                        for l in [*(lines[i] for i in targets), *(readings[j] for j in hits)])
+                and abs(lines[targets[0]]["start_ms"] - min(readings[j]["start_ms"] for j in hits)) <= CONTEXT_MS
+                and abs(lines[targets[-1]]["end_ms"] - max(readings[j]["end_ms"] for j in hits)) <= CONTEXT_MS):
+            for i in targets:
+                if lines[i]["warnings"] == [NUMBER_WARNING]:
+                    lines[i]["warnings"].clear()
         if primary != secondary:
             # One Turbo passage can cover several Qwen lines. Attribute each
             # difference to the affected line, including both sides of insertions.

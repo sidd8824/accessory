@@ -4,7 +4,7 @@ from speech_consensus import reconcile
 
 class ConsensusTests(unittest.TestCase):
     def line(self, text):
-        return [dict(text=text, warnings=[], start_ms=0, end_ms=1000)]
+        return [dict(id=1, text=text, warnings=[], start_ms=0, end_ms=1000)]
 
     def test_clock_needs_two_readings(self):
         source = self.line("And the class. Saturday to 30 pm. Are you attending?")
@@ -32,3 +32,39 @@ class ConsensusTests(unittest.TestCase):
         source = self.line("When is the talk. Do not send the file before Friday at 5 pm.")
         other = self.line("When is the talk? Do send the file before Friday at 5 pm.")
         self.assertFalse(reconcile(source, other, other, "base"))
+
+    def test_budget_requires_label_agreement(self):
+        from speech_consensus import corroborate_budget
+        source = self.line("Initial budget was nine thousand rupees but now final approved budget is seven thousand. Two thousand for travel. Five thousand for equipment.")
+        base = "Initial budget 9,000 Rs but final approved budget 7,000 in this 2,000 travel for 5,000 equipment"
+        turbo = self.line("9000 7000 2000 5000")
+        source[0]["warnings"] = ["Readings differ. sample"]
+        corroborate_budget(source, turbo, self.line(base.replace("travel", "rent")))
+        self.assertTrue(source[0]["warnings"])
+        corroborate_budget(source, turbo, self.line(base))
+        self.assertFalse(source[0]["warnings"])
+
+    def test_insert_only_corroborated_price_with_neighbor_warning(self):
+        source = self.line("Dora will submit drawings by Monday at 4 pm. Do not send the email.")
+        other = self.line("Dora will submit drawings by Monday at 4 pm.") + self.line(
+            "The budget for materials is 12,000 rupees.") + self.line("Do not send the email.")
+        result = reconcile(source, other, other, "small")
+        self.assertIn("12,000", result[1]["text"])
+        self.assertIn("Possible missing speech", str(result[0]["warnings"]))
+        conflicting = other.copy()
+        conflicting[1] = self.line("The budget for materials is 13,000 rupees.")[0]
+        self.assertFalse(reconcile(source, other, conflicting, "small"))
+
+    def test_equivalent_price_and_clock_not_currency_or_sign_changes(self):
+        from audio_checks import NUMBER_WARNING, compare
+        for first, second, expected in [
+            ("Tuesday at 9:30 AM", "Tuesday at 9.30am", False),
+            ("Cost is five thousand rupees", "Cost is 5,000 rupees", False),
+            ("Cost is ₹500", "Cost is -₹500", True),
+            ("Cost is ₹500", "Cost is $500", True),
+            ("Tuesday at 9:30 AM", "Tuesday at 9.30pm", True),
+        ]:
+            source, other = self.line(first), self.line(second)
+            source[0]["warnings"] = [NUMBER_WARNING]
+            compare(source,[0],other)
+            self.assertEqual(bool(source[0]["warnings"]), expected, first)
