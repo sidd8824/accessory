@@ -383,6 +383,19 @@ def reviewed_notes(data):
     # Questions have their own opt-in section. Never present a model's repeated
     # question as a decision, even if it ended up in the wrong output group.
     result["notes"] = [n for n in result["notes"] if not n["text"].strip().endswith("?")]
+    # A model may place a prohibition in the actions array. Keep the original
+    # instruction visible and prevent it from turning into a send task.
+    if any(conversation.NO_SEND.fullmatch(part) for line in lines
+           for part in conversation.BOUNDARY.split(line["text"].strip())):
+        retained = []
+        for action in result["actions"]:
+            if conversation.NO_SEND.fullmatch(action["text"].strip()):
+                result["notes"].append({**action, "title": "Do not send"})
+                continue
+            if re.search(r"\b(?:send|forward|email|mail|reply|dispatch)\b", action["text"], re.I):
+                action.update(uncertain=True, reason="A no-send instruction may apply. Check before acting.")
+            retained.append(action)
+        result["actions"] = retained
     return note_critic.review(result, lines, _ollama_json)
 
 

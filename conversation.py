@@ -5,6 +5,7 @@ from speech_facts import DAY, INVALID_OWNER, normalize, structured_facts, NUM
 
 BOUNDARY = re.compile(r"(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\b[ap]\.)(?<=[?!।。;.])\s+(?=\S)", re.I)
 FILLER = re.compile(r"(?:quick update|just an update|good point|एक सवाल है|एक प्रश्न है|one question|ek sawaal hai|yes|okay|ok|haan|हाँ|hmm|thanks|thank you)[.!।]*", re.I)
+NO_SEND = re.compile(r"(?:please )?(?:do not|don['’]t|never) send (?:the |that |this |an? )?(?:e-?mail|message|reply)(?: yet)?[.!]?", re.I)
 CONFLICT = re.compile(r"\b(?:actually|cancel|instead|ignore|correction|make that|sorry|earlier|revised|"
                       r"rescheduled|maybe|unless|possibly|tentative|perhaps|if|not|never|nahi|no longer)\b|नहीं|मत ", re.I)
 ROMAN_TASK = re.compile(r"([A-Z][a-zA-Z'-]+) (.{2,90}?) (?:karega|karegi|karenge|karegaa|karegee)$")
@@ -50,6 +51,8 @@ def _simple(phrase, line, question, question_line=None):
         base.update(uncertain=True, reason="Check this detail against the recording.")
     text = re.sub(r"\b(" + "|".join(k for k,v in NUM.items() if 0 < v <= 12) + r") (?=[ap]\.?m\b)",
                   lambda m: str(NUM[m[1].lower()]) + " ", text, flags=re.I)
+    if NO_SEND.fullmatch(text):
+        return "notes", dict(base, title="Do not send", text=phrase)
     if CONFLICT.search(text):
         return
     hindi_time = re.search(r"(?:सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार) (?:सुबह|दोपहर|शाम|रात) "
@@ -112,8 +115,15 @@ def extract(lines, questions):
         resolved = dialogue(lines[0], questions)
         if resolved:
             return resolved, []
-    if any(CONFLICT.search(part) and not UNKNOWN.fullmatch(part)
-           for line in lines for part in BOUNDARY.split(line["text"].strip())):
+    parts = [part for line in lines for part in BOUNDARY.split(line["text"].strip())]
+    # A stand-alone prohibition is a note. Keep competing instructions together
+    # for contextual review if any other clause could authorize sending.
+    blocked = any(NO_SEND.fullmatch(p) for p in parts)
+    if blocked and any(not NO_SEND.fullmatch(p) and re.search(
+            r"\b(?:send|forward|email|mail|reply|dispatch|deliver)\b", p, re.I) for p in parts):
+        return found, lines
+    if any(CONFLICT.search(part) and not UNKNOWN.fullmatch(part) and not NO_SEND.fullmatch(part)
+           for part in parts):
         return found, lines
     question, question_line = "", None
     for line in lines:

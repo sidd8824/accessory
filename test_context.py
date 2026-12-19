@@ -79,3 +79,12 @@ class ContextTests(unittest.TestCase):
         for topic in ("Cars aur bikes", "Cars ya buses"):
             phrase = topic + " ka daily rent kitna hai? Nahi, vendor ne ₹300 se ₹500 per day bola hai."
             self.assertTrue(extract([dict(id=1, text=phrase)], True)[1])
+
+    def test_no_send_is_a_note_not_an_action(self):
+        lines = [dict(id=1,text="When is planning? Tuesday at 4 PM. Alex will finish the draft by Friday. Do not send the email.")]
+        result, remaining = extract(lines, True)
+        self.assertFalse(remaining)
+        self.assertEqual(result["notes"][0]["text"], "Do not send the email.")
+        self.assertEqual(result["schedule"][0]["text"], "planning")
+        self.assertEqual([a["owner"] for a in result["actions"]], ["Alex"])
+        self.assertTrue(extract([dict(id=1,text="Alex will send the email. Do not send the email.")], True)[1])
