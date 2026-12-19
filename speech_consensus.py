@@ -40,6 +40,9 @@ def reconcile(lines, turbo, witness, model):
         if len(names) == 1:
             for line in lines:
                 if re.search(r"प्रोफेसर|डॉक्टर", line["text"]):
+                    original_name = re.search(r"(?:प्रोफेसर |डॉक्टर ){1,2}([\u0900-\u097f]+) के साथ", line["text"])
+                    if original_name:
+                        line["surname_candidate"] = {"heard": original_name[1], "suggested": names[0]}
                     line["warnings"].append(f"Possible surname from Whisper {model.title()}: {names[0]}. Check spelling.")
                     break
         return

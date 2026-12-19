@@ -9,6 +9,8 @@ ALIASES = dict(zip("वन टू थ्री फोर फाइव सिक�
 ALIASES.update({"पीएम":"pm", "एएम":"am", "विल":"will", "बाय":"by", "रिजर्व":"reserve",
                 "कंप्लीट":"complete", "कम्प्लीट":"complete", "फिनिश":"finish", "सबमिट":"submit",
                 "ऑथेंटिकेशन":"authentication", "प्रिपेयर":"prepare", "रिव्यू":"review"})
+ALIASES.update({"थाउजेंड": "thousand", "थाउज़ेंड": "thousand", "हंड्रेड": "hundred",
+                "रुपीज़": "rupees", "रुपीस": "rupees", "रुपीज": "rupees"})
 SCALES = {"hundred":100, "thousand":1000, "lakh":100000, "million":1000000}
 WORDS = "|".join([*NUM, *SCALES])
 MONEY = re.compile(rf"(?<!\w)(?P<n>(?:(?:{WORDS})[ -]+){{1,12}})(?:rupees?|rupaye)\b", re.I)
@@ -56,6 +58,8 @@ def normalize(text):
             return match[0]
         return f"{hour}:{minute:02d} {period.upper()}M"
 
+    # Only interpret the ordinal sound as a cardinal inside a currency phrase.
+    text = re.sub(r"ट्वेल्थ(?= थाउज़?ेंड [^।.]{0,45}रुप)", "twelve", text)
     text = re.sub(r"[^\s,।.?]+", lambda m: ALIASES.get(m[0], m[0]), text)
     text = re.sub(r"(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d+) (?:रुपीस|रुपीज|रुपये|rupees?)(?=\s|$|[।.])",
                   r"₹\1", text, flags=re.I)

@@ -1,11 +1,12 @@
 """Extract independently supported clauses while preserving context for the rest."""
 import re
 
+from spoken_sections import sections
 from speech_facts import DAY, INVALID_OWNER, normalize, structured_facts, NUM
 
 BOUNDARY = re.compile(r"(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\b[ap]\.)(?<=[?!।。;.])\s+(?=\S)", re.I)
 FILLER = re.compile(r"(?:quick update|just an update|good point|एक सवाल है|एक प्रश्न है|one question|ek sawaal hai|yes|okay|ok|haan|हाँ|hmm|thanks|thank you)[.!।]*", re.I)
-NO_SEND = re.compile(r"(?:please )?(?:do not|don['’]t|never) send (?:the |that |this |an? )?(?:e-?mail|message|reply)(?: yet)?[.!]?", re.I)
+NO_SEND = re.compile(r"(?:please )?(?:do not|don['’]t|never) send (?:the |that |this |an? )?(?:progress |status |follow-up )?(?:e-?mail|message|reply)(?: yet)?[.!]?", re.I)
 CONFLICT = re.compile(r"\b(?:actually|cancel|instead|ignore|correction|make that|sorry|earlier|revised|"
                       r"rescheduled|maybe|unless|possibly|tentative|perhaps|if|not|never|nahi|no longer)\b|नहीं|मत ", re.I)
 ROMAN_TASK = re.compile(r"([A-Z][a-zA-Z'-]+) (.{2,90}?) (?:karega|karegi|karenge|karegaa|karegee)$")
@@ -62,6 +63,15 @@ def _simple(phrase, line, question, question_line=None):
         return "notes", dict(base, title="Do not send", text=phrase)
     if CONFLICT.search(text):
         return
+    if re.fullmatch(r"Initially,? [\w -]+ was supposed to [\w -]+,? but [\w '’-]+", text, re.I):
+        return "notes", dict(base, title="Previous plan", text=phrase)
+    if re.fullmatch(r"Let[’']s (?:explore|discuss|review) (?:that|this|it) later", text, re.I):
+        return "notes", dict(base, title="Deferred", text=phrase)
+    if re.fullmatch(r"[A-Z][\w'-]+ will only work on [\w -]+", text) and not re.search(
+            r"\b(?:and|by|until|on Monday|or|then|except)\b", text, re.I):
+        owner, work = text.split(" will ", 1)
+        if owner.casefold() not in INVALID_OWNER:
+            return "actions", dict(base, owner=owner, text=work, deadline=None)
     hindi_time = re.search(r"(?:सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार) (?:सुबह|दोपहर|शाम|रात) "
                            r"(?:[\d:]+|एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|ग्यारह|बारह) बजे", text)
     if hindi_time and hindi_time[0] == text:
@@ -115,6 +125,9 @@ def extract(lines, questions):
     found = {k: [] for k in GROUPS if questions or k != "questions"}
     remaining = []
     unanswered = False
+    report = sections(lines, questions)
+    if report:
+        return report, []
     repair = corrected_statement(lines, questions)
     if repair:
         return repair, []
@@ -133,7 +146,7 @@ def extract(lines, questions):
            for part in parts):
         return found, lines
     question, question_line = "", None
-    for line in lines:
+    for index, line in enumerate(lines):
         unused = []
         if question and question_line:
             start, end = line.get("start_ms"), question_line.get("end_ms")
@@ -164,6 +177,12 @@ def extract(lines, questions):
             if phrase.endswith("?"):
                 question, question_line = phrase, line
                 follow = re.fullmatch(r"And the ([\w -]+)\?", phrase, re.I)
+                if (follow and index >= 2 and i == 1 and found["schedule"]
+                        and question_subject(lines[index-2]["text"])
+                        and found["schedule"][-1]["line_ids"] == [lines[index-2]["id"], lines[index-1]["id"]]
+                        and isinstance(line.get("start_ms"), int) and isinstance(lines[index-1].get("end_ms"), int)
+                        and 0 <= line["start_ms"] - lines[index-1]["end_ms"] <= 4000):
+                    question = "When is " + follow[1] + "?"
                 if (follow and i >= 3 and question_subject(parts[i-3]) and found["schedule"]
                         and found["schedule"][-1]["when"].casefold() == _normalize_clock(parts[i-2]).casefold()):
                     question = "When is " + follow[1] + "?"
@@ -183,6 +202,7 @@ def extract(lines, questions):
                 question = ""
                 continue
             phrase = re.sub(r"^(?:yes|haan|हाँ|okay|no),\s*", "", phrase, flags=re.I)
+            phrase = re.sub(r"^So (?=[A-Z][\w'-]+ will )", "", phrase)
             if phrase.lower().startswith("but ") and question:
                 phrase = phrase[4:]
             for clause in _clauses(phrase):
