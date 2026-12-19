@@ -44,11 +44,11 @@ def write(folder, name, data):
         return True
 
 
-def compare(folder, audio, primary, language):
+def compare(folder, audio, primary, language, verified=""):
     try:
         installed = models()
         for key, path in installed.items():
-            if key == "default" or path == installed.get(primary):
+            if key in ("default", verified) or path == installed.get(primary):
                 continue
             try:
                 result = analyze(audio, model=key, language=language, retry=False)
@@ -122,7 +122,7 @@ def receive(handler):
         if not SLOT.acquire(False):
             return {"skipped": "Another comparison is running."}
         threading.Thread(target=compare, args=(folder, audio, headers.get("X-Model"),
-                        headers.get("X-Language")), daemon=True).start()
+                        headers.get("X-Language"), headers.get("X-Verified")), daemon=True).start()
         return {"started": True}
     if action != "report" or not 0 < length <= 2000000:
         raise ValueError

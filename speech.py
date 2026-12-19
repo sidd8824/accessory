@@ -248,3 +248,34 @@ def analyze(audio, model="default", language="auto", speakers=False, preview=Fal
             line["warnings"].append("Verify numbers and times against audio")
     return {"segments": segments, "notices": notices, "model": model if model in ASR_MODELS else choices[model].stem,
             "elapsed_ms": round((time.monotonic()-started)*1000), "duration_ms": len(pcm)//16}
+
+
+def transcribe_checked(audio, *, model, language, speakers, preview, verify=False):
+    """Compare final Qwen speech with Turbo, retaining both original readings."""
+    from concurrent.futures import ThreadPoolExecutor
+    from speech_facts import values
+    options = dict(model=model, language=language, speakers=speakers, preview=preview)
+    if not verify or preview or model != "qwen-1.7b" or "turbo" not in models():
+        return analyze(audio, **options)
+    started = time.monotonic()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        check = pool.submit(analyze, audio, model="turbo", language=language, retry=False)
+        report = analyze(audio, **options)
+        try:
+            other = check.result()
+            if not other["segments"]:
+                raise RuntimeError()
+        except RuntimeError:
+            report["notices"].append("Whisper Turbo unavailable. Check the transcript manually.")
+        else:
+            report["verification"] = other
+            for line in report["segments"]:
+                overlap = " ".join(s["text"] for s in other["segments"]
+                                   if s["start_ms"] < line["end_ms"] and s["end_ms"] > line["start_ms"])
+                missing = values(line["text"]) - values(overlap)
+                if missing:
+                    line["warnings"].append("Whisper could not confirm " + ", ".join(sorted(missing)))
+                if re.search(r"प्रोफेसर|\b(?:professor|dr|mr|ms)\b|[A-Z]{2,}|\w+\s+will\b", line["text"]):
+                    line["warnings"].append("Check names and terms against the second transcript")
+    report["elapsed_ms"] = round((time.monotonic()-started)*1000)
+    return report

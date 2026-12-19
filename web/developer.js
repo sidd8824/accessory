@@ -64,6 +64,7 @@ window.DevRuns = (() => {
     try {
       const result = await send("compare", p.dev.id, wav(pcm), {
         "X-Model": p.opts.model,
+        "X-Verified": p.dev.raw?.verification ? "turbo" : "",
         "X-Language": p.opts.language,
       });
       p.dev.comparison = result.skipped || "See comparison files in this run";

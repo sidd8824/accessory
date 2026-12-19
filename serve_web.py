@@ -14,11 +14,16 @@ from urllib.parse import parse_qs, urlsplit
 from agent_api import run_agent
 from api.evaluate import handler as EvaluateHandler
 from recording import MAX_AUDIO_BYTES, MAX_JSON_BYTES, propose_notes, recording_status
-from speech import analyze
+from speech import transcribe_checked
 
 
 class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
     allow_custom_notes = True
+
+    def end_headers(self):
+        if self.command in ("GET", "HEAD") and not self.path.startswith("/assets/"):
+            self.send_header("Cache-Control", "no-store")
+        super().end_headers()
 
     def do_GET(self):
         if urlsplit(self.path).path == "/api/recording/status":
@@ -43,7 +48,7 @@ class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
             payload = self.rfile.read(length)
             if audio:
                 query = parse_qs(urlsplit(self.path).query)
-                result = analyze(payload, model=query.get("model", ["default"])[0],
+                result = transcribe_checked(payload, verify=query.get("verify") == ["1"], model=query.get("model", ["default"])[0],
                                  language=query.get("language", ["auto"])[0],
                                  speakers=query.get("speakers") == ["1"],
                                  preview=query.get("preview") == ["1"])

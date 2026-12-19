@@ -75,6 +75,7 @@ window.SpeechPilot = (() => {
       model: opts.model,
       language: opts.language,
       speakers: !preview && opts.speakers ? "1" : "0",
+      verify: !preview && opts.model === "qwen-1.7b" ? "1" : "0",
       preview: preview ? "1" : "0",
     });
     return request("/api/transcribe?" + query, { method: "POST", body: wav(pcm) });
@@ -184,6 +185,13 @@ window.SpeechPilot = (() => {
       ]
         .filter(Boolean)
         .join(" · ");
+      if (report.verification) {
+        const comparison = document.createElement("details");
+        const heading = document.createElement("summary");
+        heading.textContent = "Compare with Whisper Turbo";
+        comparison.append(heading, report.verification.segments.map(s => s.text).join(" "));
+        body.append(comparison);
+      }
       const fields = report.segments.map((line) => {
         const label = document.createElement("label");
         const info = document.createElement("span");
