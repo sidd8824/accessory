@@ -83,3 +83,24 @@ class EvidenceTests(unittest.TestCase):
             self.assertFalse(corrected_statement([dict(id=1, text=text)], False))
         result = corrected_statement([dict(id=1, text="Room 19, sorry, Room 21 upstairs.")], False)
         self.assertEqual(result["notes"][0]["text"], "Room 21 upstairs.")
+
+class ReviewerSelectionTests(unittest.TestCase):
+    def test_rules_use_larger_reviewer_and_missing_model_falls_back(self):
+        from urllib.error import HTTPError
+        import note_critic
+        calls = []
+
+        def request(path, timeout, body):
+            calls.append(body.copy())
+            if len(calls) == 1:
+                raise HTTPError(path, 404, "model missing", {}, None)
+            return dict(done=True, done_reason="stop",
+                        message=dict(content='{"supported_0":true,"omission":false}'))
+
+        raw = dict(engine="Speech rules", schedule=[dict(text="Travel", when="Tuesday", line_ids=[1], uncertain=True)])
+        result = note_critic.review(raw, [dict(id=1, text="Travel moved to Tuesday")], request)
+        self.assertEqual([call["model"] for call in calls], ["qwen3:4b", note_critic.MODEL])
+        self.assertFalse(calls[0]["think"])
+        self.assertNotIn("think", calls[1])
+        self.assertEqual(result["critique"]["model"], note_critic.MODEL)
+        self.assertTrue(result["schedule"][0]["uncertain"])

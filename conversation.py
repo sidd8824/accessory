@@ -89,6 +89,8 @@ def _simple(phrase, line, question, question_line=None):
                     base.update(uncertain=True, reason="Check the question against the recording.")
         if subject:
             return "schedule", dict(base, text=subject, when=hit[0])
+    if re.fullmatch(r"I(?:['’]ll| will) be there", text, re.I):
+        return "notes", dict(base, title="Attendance reply", text=phrase)
     if re.fullmatch(r"(?:let['’]s |please )?(?:leave|keep|put) (?:the )?[\w -]+ on hold", text, re.I):
         return "notes", dict(base, title="On hold", text=phrase)
     if ((QUANTITY.search(text) or re.search(r"रुपये|[०-९]", text)) and len(text) <= 240):

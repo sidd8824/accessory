@@ -1,5 +1,6 @@
 """An independent, local, veto-only second opinion on note proposals."""
 import json
+import re
 from http.client import HTTPException
 
 MODEL = "qwen2.5:1.5b"
@@ -19,18 +20,37 @@ def review(result, lines, request):
                       if k in ("text","title","owner","deadline","when","line_ids")})
                  for i,(group,item) in enumerate(items)]
     content = json.dumps(dict(transcript=transcript, proposals=proposals), ensure_ascii=False)
-    metadata = result["critique"] = dict(model=MODEL, state="unavailable")
+    # Use the larger reviewer to disambiguate competing owners or changed
+    # schedules. Generated notes always get a different model as critic.
+    owners = {item["owner"].casefold() for item in result.get("actions", []) if item.get("owner")}
+    shifted = bool(result.get("schedule")) and any(
+        re.search(r"\b(?:moved|rescheduled|postponed|shifted)\b", line["text"], re.I)
+        for line in lines)
+    complex_rules = result.get("engine") == "Speech rules" and (len(owners) > 1 or shifted)
+    model = "qwen3:4b" if complex_rules else MODEL
+    metadata = result["critique"] = dict(model=model, state="unavailable")
     if len(content) > 10000 or len(items) > 40:
         metadata["state"] = "too long"
         return result
     fields = {f"supported_{i}": {"type":"boolean"} for i in range(len(items))}
     fields["omission"] = {"type":"boolean"}
-    body = dict(model=MODEL, stream=False,
+    body = dict(model=model, stream=False,
                 format=dict(type="object", properties=fields, required=list(fields), additionalProperties=False),
                 options=dict(temperature=0, num_ctx=8192, num_predict=480),
                 messages=[dict(role="system",content=PROMPT), dict(role="user",content=content)])
+    if model != MODEL:
+        body["think"] = False
     try:
-        raw = request("/api/chat", 9, body)
+        try:
+            raw = request("/api/chat", 9, body)
+        except OSError as exc:
+            if model == MODEL or getattr(exc, "code", None) != 404:
+                raise
+            if hasattr(exc, "close"):
+                exc.close()
+            metadata["model"] = body["model"] = MODEL
+            body.pop("think", None)
+            raw = request("/api/chat", 9, body)
         if not raw.get("done") or raw.get("done_reason") != "stop":
             return result
         decision = json.loads(raw["message"]["content"])
