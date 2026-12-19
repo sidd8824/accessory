@@ -8,6 +8,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 import note_critic
 import conversation
+import finance_notes
 from note_evidence import mismatch, explicit_questions
 from speech_facts import structured_facts, normalize, values
 from speech import analyze, models, speaker_paths
@@ -371,6 +372,10 @@ def reviewed_notes(data):
     questions = data.get("questions") is True
     result = structured_facts(lines, questions)
     if not result:
+        fin = finance_notes.extract(lines, questions)
+        if fin:
+            result = dict(fin, engine="Speech rules")
+    if not result:
         found, remaining = conversation.extract(lines, questions)
         if not remaining:
             result = dict(found, engine="Speech rules")
@@ -412,7 +417,7 @@ def _validate(data):
                 or not isinstance(line.get("speaker", ""), (str, type(None)))
                 or line["id"] in indexed):
             raise ValueError("The transcript contains an invalid line.")
-        indexed[line["id"]] = {key: line[key] for key in ("id", "text", "speaker", "warnings") if key in line}
+        indexed[line["id"]] = {key: line[key] for key in ("id", "text", "speaker", "warnings", "turbo_text") if key in line}
     return segments, indexed
 
 

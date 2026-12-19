@@ -111,6 +111,29 @@ def audit(result, lines):
             if value & details(item["text"] + " " + (item.get("when") or ""))[1]:
                 item.update(uncertain=True, reason="This time was rejected in the recording.")
                 findings.append("Check the rejected time in the schedule.")
+    # A rejected amount must not silently become an active charge or budget.
+    rejected_amounts = re.findall(
+        r"(?:₹\s*[\d,]+|\b\d{1,3}(?:,\d{3})+\b|\b\d{3,}\b)\s*(?:rupees?|रुपीस|रुपीज|रुपये)?\s*(?:नही|नहीं|nahi|nahin)(?=\s|[,.।]|$)",
+        source, re.I)
+    rejected_amounts += re.findall(
+        r"\bnot\s+(?:₹\s*[\d,]+|\d{1,3}(?:,\d{3})+|\d{3,})(?:\s*rupees?)?\b", source, re.I)
+    for raw_amt in rejected_amounts:
+        vals = details(raw_amt)[2]
+        if not vals:
+            continue
+        for group_name in ("notes", "actions", "schedule"):
+            for item in result.get(group_name, []):
+                body = " ".join(filter(None, (item.get("text"), item.get("when"), item.get("deadline"))))
+                if vals & details(body)[2] and not re.search(r"\b(?:not|rejected|excluded|instead)\b|नहीं|nahi", body, re.I):
+                    item.update(uncertain=True, reason="This amount was rejected in the recording.")
+                    findings.append("Check the rejected amount against the recording.")
+    # Flag invented financial terms or teams that never appeared in speech.
+    for phrase in ("first month", "full term", "finance team"):
+        if phrase not in source.lower():
+            for item in entries:
+                if phrase in (item.get("text") or "").lower():
+                    item.update(uncertain=True, reason=f"'{phrase}' was not stated in the recording.")
+                    findings.append(f"Check unstated detail '{phrase}'.")
     for cost in re.finditer(r"\b(monthly|annual|weekly|yearly) ([a-z -]{1,40}) is (₹[\d,]*\d)", source, re.I):
         frequency, label, amount = cost.groups()
         if not any(frequency.lower() in n["text"].lower() and label.lower() in n["text"].lower()

@@ -90,8 +90,11 @@ def compare(lines, indices, readings):
         else:
             spans.append(([i], hits))
     for targets, hits in spans:
+        turbo_joined = " ".join(readings[j]["text"] for j in sorted(hits))
+        for i in targets:
+            lines[i]["turbo_text"] = turbo_joined
         primary = canonical(" ".join(lines[i]["text"] for i in targets))
-        secondary = canonical(" ".join(readings[j]["text"] for j in sorted(hits)))
+        secondary = canonical(turbo_joined)
         # Literal agreement permits even a very short standalone number.
         if len(targets) == len(hits) == 1:
             line, other = lines[targets[0]], readings[next(iter(hits))]
