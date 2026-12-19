@@ -375,3 +375,17 @@ class TaskVerificationTests(unittest.TestCase):
             self.assertEqual(analyze.call_args.kwargs["model"], "small")
             self.assertEqual(len(speech.samples(analyze.call_args.args[0])), 32000)
             self.assertEqual(bool(result["segments"][1]["warnings"]), flagged)
+
+    @patch("speech_consensus.witness_model", return_value="small")
+    @patch("audio_checks.price_candidates", return_value=[object()])
+    @patch("audio_checks.compare_price")
+    def test_reuse_price_pass(self, price, candidates, witness):
+        def report():
+            return dict(duration_ms=7000, notices=[], segments=[
+                dict(text="The price for tiles is 12.", start_ms=0, end_ms=7000, warnings=[])])
+        with patch.object(speech, "models", return_value=dict(turbo="turbo", small="small")), \
+                patch.object(speech, "analyze", side_effect=[report(), report(), report()]) as analyze:
+            speech.transcribe_checked(wav(7), model="qwen-1.7b", language="auto",
+                                      speakers=False, preview=False, verify=True)
+        self.assertEqual([c.kwargs["model"] for c in analyze.call_args_list], ["qwen-1.7b", "turbo", "small"])
+        price.assert_called_once()

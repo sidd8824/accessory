@@ -453,11 +453,13 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
     if readings:
         from audio_checks import price_candidates, compare_price
         candidates = list(price_candidates(lines, readings))
+        price_pass = None
         # One extra local reading under the existing shared verification deadline.
         if candidates and duration <= 45000 and "small" in models() and time.monotonic() < deadline:
             try:
                 extra = analyze(audio, model="small", language=check_language, retry=False,
                                 deadline=deadline)["segments"]
+                price_pass = extra
                 for candidate in candidates:
                     compare_price(candidate, extra)
             except (RuntimeError, ValueError, OSError, wave.Error, subprocess.SubprocessError):
@@ -470,8 +472,9 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
             model_id = witness_model(lines, readings)
             if model_id in models() and time.monotonic() < deadline:
                 try:
-                    witness = analyze(audio, model=model_id, language=check_language,
-                                      retry=False, deadline=deadline)["segments"]
+                    # Both checks use the same full clip and decoding options.
+                    witness = price_pass if model_id == "small" and price_pass is not None else analyze(
+                        audio, model=model_id, language=check_language, retry=False, deadline=deadline)["segments"]
                     original = [dict(l, warnings=list(l["warnings"])) for l in lines]
                     chosen = reconcile(lines, readings, witness, model_id)
                     from speech_consensus import context_candidates, verify_context
