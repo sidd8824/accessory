@@ -336,15 +336,16 @@ function run(fn) {
     WM.toast(error.message);
   }
 }
-function saveNote(title, items, engine = "Manual", created = Date.now()) {
+function saveNote(title, items, engine = "Manual", created = Date.now(), review = "") {
   const id = crypto.randomUUID();
-  const entry = { id, created, engine, title, items };
+  const entry = { id, created, engine, title, items, ...(review ? { review } : {}) };
   if (WM.prefs().private) {
     WM.modal(
       "Private note",
       '<p class="subtle">Temporary preview · Closing discards this note.</p><h3>' +
         esc(title) +
         "</h3>" +
+        (review ? "<p>" + esc(review) + "</p>" : "") +
         items
           .map(
             (i) =>
@@ -578,6 +579,7 @@ function renderSaved(expand) {
       ),
     );
     group.append(tools);
+    if (entry.review) group.append(make("p", entry.review, "subtle"));
     for (const kind of kinds) {
       group.append(make("h2", kind));
       for (const item of entry.items.filter((i) => i.kind === kind)) {
@@ -807,7 +809,7 @@ async function processAudio() {
   $("status").textContent = "Preparing audio…";
   try {
     const { blob, questions, created, opts } = pending;
-    let items, engine;
+    let items, engine, review = "";
     if (!pending.report) {
       await DevRuns.begin(pending);
       const pcm = await decode(blob);
@@ -856,8 +858,16 @@ async function processAudio() {
         });
         if (pending.dev) pending.dev.proposal = result;
         items = structured(result, segments);
-        engine = result.engine === "Speech rules" ? model + " · Speech rules" : items.length && items.every(item => item.title === "Transcript excerpt")
-          ? model + " · Excerpts for review" : model + " + Qwen";
+        engine = model + " · " + (result.engine ||
+          (items.length && items.every(item => item.title === "Transcript excerpt") ? "Excerpts for review" : "Qwen"));
+        if (result.critique) {
+          const { state, flagged, omission } = result.critique;
+          review = state === "complete"
+            ? "Second model flagged " + flagged + (flagged === 1 ? " item." : " items.") +
+              (omission ? " Some details may be missing." : "")
+            : state === "too long" ? "This recording exceeded the second model’s review limit."
+            : "Second model unavailable. Check the details manually.";
+        }
       } catch (error) {
         $("use-highlights").hidden = false;
         throw error;
@@ -867,7 +877,7 @@ async function processAudio() {
       engine = model + " · Extracted highlights";
     }
     if (!items.length) throw new Error("No usable notes found. Discard to start over.");
-    const id = saveNote(noteTitle(items), items, engine, created);
+    const id = saveNote(noteTitle(items), items, engine, created, review);
     if (pending.dev) {
       pending.dev.timings.push({ stage: "notes", ms: Math.round(performance.now() - noteStarted) });
       await DevRuns.save(pending, "complete", { note: { id, title: noteTitle(items), items, engine } });
