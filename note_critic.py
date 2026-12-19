@@ -22,19 +22,20 @@ def review(result, lines, request):
     # The model checks quoted speech. The status label is derived by the
     # deterministic reply matcher and checked independently in audit().
     for proposal in proposals:
-        if proposal.pop("status", None) == "Unresolved":
+        status = proposal.pop("status", None)
+        if status in ("Unresolved", "Pending", "Tentative", "Deferred", "Confirmed") and proposal.get("answer"):
             proposal["text"] += " " + proposal.pop("answer")
     content = json.dumps(dict(transcript=transcript, proposals=proposals), ensure_ascii=False)
     # Use the larger reviewer to disambiguate competing owners or changed
     # schedules. Generated notes always get a different model as critic.
     owners = {item["owner"].casefold() for item in result.get("actions", []) if item.get("owner")}
     shifted = bool(result.get("schedule")) and any(
-        re.search(r"\b(?:moved|rescheduled|postponed|shifted)\b", line["text"], re.I)
+        re.search(r"\b(?:moved|rescheduled|postponed|shifted|finalize|finalise)\b", line["text"], re.I)
         for line in lines)
     multi_turn = len(result.get("schedule", [])) > 1 and any(
         len(item.get("line_ids", [])) > 1 for item in result.get("schedule", []))
     complex_rules = result.get("engine") == "Speech rules" and (len(owners) > 1 or shifted or multi_turn)
-    unresolved = any(q.get("status") == "Unresolved" for q in result.get("questions", []))
+    unresolved = any(q.get("status") in ("Unresolved", "Pending", "Tentative", "Deferred") for q in result.get("questions", []))
     model = "qwen3:4b" if complex_rules else MODEL
     metadata = result["critique"] = dict(model=model, state="unavailable")
     if len(content) > 10000 or len(items) > 40:
@@ -146,6 +147,33 @@ def audit(result, lines):
             if not any(q["text"] == question and q.get("answer") == reply and q.get("status") == "Unresolved"
                        and {origin["id"], line["id"]} <= set(q.get("line_ids", [])) for q in result["questions"]):
                 findings.append("Missing unresolved reply near line " + str(line["id"]) + ".")
+    # Ensure explicit postponements and no-send prohibitions survive summarization.
+    for post in re.finditer(rf"\b(?:postponed|pushed|rescheduled|delayed) (?:until|to|till) ((?:next |this )?(?:{DAY}|tomorrow|next week))\b", source, re.I):
+        target_day = post[1].lower()
+        if not any(target_day in (item.get("text", "") + " " + (item.get("when") or "") + " " + (item.get("deadline") or "")).lower()
+                   for item in entries):
+            findings.append(f"Check omitted postponement until {post[1]}.")
+    if re.search(r"\b(?:do not|don['’]t|never) send (?:any )?(?:invitations?|invites?|emails?)\b", source, re.I):
+        if not any(re.search(r"\b(?:do not|don['’]t|never)\b", item.get("text", ""), re.I) for item in result.get("notes", [])):
+            findings.append("Check omitted do-not-send instruction.")
+    # Guard against a trailing deadline leaking onto an earlier owner in a compound sentence.
+    for action in actions:
+        owner, deadline = action.get("owner"), action.get("deadline")
+        if not owner or not deadline:
+            continue
+        day_m = re.search(rf"\b({DAY})\b", deadline, re.I)
+        if not day_m:
+            continue
+        day_word = day_m[1]
+        if re.search(
+            rf"\b{re.escape(owner)}\s+will\b[^.?!]{{2,90}}?,\s*and\s+(?!{re.escape(owner)}\b)[A-Z][a-zA-Z'-]+\s+will\b[^.?!]{{2,90}}?\bby\s+{re.escape(day_word)}\b",
+            source, re.I,
+        ) and not re.search(
+            rf"\b{re.escape(owner)}\s+will\b[^,.?!]{{2,90}}?\bby\s+{re.escape(day_word)}\b",
+            source, re.I,
+        ):
+            action.update(uncertain=True, reason=f"Check whether {day_word} applies to {owner} or the next person.")
+            findings.append(f"Check deadline {day_word} assigned to {owner}.")
     metadata["checks"] = list(dict.fromkeys(findings))[:8]
     metadata["review_count"] = sum(bool(item.get("uncertain")) for item in entries)
     if findings:

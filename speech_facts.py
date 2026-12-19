@@ -64,13 +64,24 @@ def normalize(text):
     text = re.sub(r"(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d+) (?:रुपीस|रुपीज|रुपये|rupees?)(?=\s|$|[।.])",
                   r"₹\1", text, flags=re.I)
     text = re.sub(r"(?<![\d.:])([1-9]|1[0-2])\.([0-5]\d)(?=\s*[ap]\.?m\.?(?!\w))", r"\1:\2", text, flags=re.I)
+    # Normalize spoken hour-only clocks ("three. PM", "eleven a.m.") to standard HH:00 AM/PM.
+    text = re.sub(
+        r"\b(" + "|".join(ONES[1:13]) + r")\.?\s+([ap])\.?m\.?(?!\w)",
+        lambda m: f"{NUM[m[1].lower()]}:00 {m[2].upper()}M", text, flags=re.I,
+    )
     return MONEY.sub(money, CLOCK.sub(clock, text))
 
 
-def before(clock, hours):
+def before_minutes(clock, minutes):
     h, m, period = re.fullmatch(r"(\d+):(\d\d) ([AP]M)", clock).groups()
-    day, hour = divmod(int(h)%12 + (12 if period == "PM" else 0) - hours, 24)
-    return f"{hour%12 or 12}:{m} {'PM' if hour >= 12 else 'AM'}" + (" (previous day)" if day == -1 else "")
+    total = (int(h) % 12 + (12 if period == "PM" else 0)) * 60 + int(m) - int(minutes)
+    day, mins = divmod(total, 24 * 60)
+    hour, minute = divmod(mins, 60)
+    return f"{hour % 12 or 12}:{minute:02d} {'PM' if hour >= 12 else 'AM'}" + (" (previous day)" if day == -1 else "")
+
+
+def before(clock, hours):
+    return before_minutes(clock, hours * 60)
 
 
 def values(text):

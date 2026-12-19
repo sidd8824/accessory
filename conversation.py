@@ -6,7 +6,7 @@ from speech_facts import DAY, INVALID_OWNER, normalize, structured_facts, NUM
 
 BOUNDARY = re.compile(r"(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\b[ap]\.)(?<=[?!।。;.])\s+(?=\S)", re.I)
 FILLER = re.compile(r"(?:quick update|just an update|good point|एक सवाल है|एक प्रश्न है|one question|ek doubt hai|ek sawaal hai|yes|okay|ok|haan|हाँ|hmm|thanks|thank you)[.!।]*", re.I)
-NO_SEND = re.compile(r"(?:please )?(?:do not|don['’]t|never) send (?:the |that |this |an? )?(?:progress |status |follow-up )?(?:e-?mail|message|reply)(?: yet)?[.!]?", re.I)
+NO_SEND = re.compile(r"(?:please )?(?:do not|don['’]t|never) send (?:any |the |that |this |an? )?(?:progress |status |follow-up )?(?:e-?mails?|messages?|replies?|invitations?|invites?)(?: yet)?[.!]?", re.I)
 CONFLICT = re.compile(r"\b(?:actually|cancel|instead|ignore|correction|make that|sorry|earlier|revised|"
                       r"rescheduled|maybe|unless|possibly|tentative|perhaps|if|not|never|nahi|no longer)\b|नहीं|मत ", re.I)
 ROMAN_TASK = re.compile(r"([A-Z][a-zA-Z'-]+) (.{2,90}?) (?:karega|karegi|karenge|karegaa|karegee)$")
@@ -147,6 +147,9 @@ def extract(lines, questions):
     report = sections(lines, questions)
     if report:
         return report, []
+    qa = qa_session(lines, questions)
+    if qa:
+        return qa, []
     repair = corrected_statement(lines, questions)
     if repair:
         return repair, []
@@ -384,6 +387,118 @@ def dialogue(line, questions):
             out["actions"] = task["actions"]
             out["notes"].append(dict(source, title="Availability", text=parts[0]))
             return out
+
+
+TENTATIVE_REPLY = re.compile(
+    r"\b(?:probably|maybe|perhaps|might|possibly|tentative|not confirmed|unconfirmed|not sure)\b", re.I
+)
+PENDING_REPLY = re.compile(
+    r"^(?:no,?\s*)?(?:not yet|i don['’]t know(?: yet)?|haven['’]t heard|still open|pending|(?:abhi )?pata nahi(?:n)?|पता नहीं)[.।!]*$",
+    re.I,
+)
+DEFER_REPLY = re.compile(
+    r"^(?:no,?\s*)?(?:let['’]s\s+)?wait\s+(?:until|till|for)\b.+", re.I
+)
+SCHEDULE_DAY = re.compile(
+    rf"\b((?:next |this )?(?:{DAY}|tomorrow|next week)(?:\s+at\s+\d{{1,2}}(?::\d\d)?\s*[ap]\.?m\.?)?)\b", re.I
+)
+
+
+def qa_session(lines, questions):
+    """Extract multi-question Q&A exchanges, preserving verbatim replies and uncertainty status."""
+    if not lines or len(lines) > 30 or len({l.get("speaker") for l in lines}) > 1:
+        return
+    # Split each line into sentences while tracking source line metadata.
+    units = []
+    for line in lines:
+        for part in BOUNDARY.split(line["text"].strip()):
+            p = part.strip()
+            if p:
+                units.append((p, line))
+    if not units or not units[0][0].endswith("?"):
+        return
+    q_count = sum(1 for p, _ in units if p.endswith("?"))
+    if q_count < 2:
+        return
+    # Group into (question, [reply_units]) pairs.
+    pairs = []
+    i = 0
+    while i < len(units):
+        q_text, q_line = units[i]
+        if not q_text.endswith("?"):
+            return
+        i += 1
+        replies = []
+        while i < len(units) and not units[i][0].endswith("?"):
+            replies.append(units[i])
+            i += 1
+        if not replies:
+            return
+        pairs.append((q_text, q_line, replies))
+    # Do not swallow standalone hold instructions or "No, nobody has." dialogues handled by extract().
+    if any(re.search(r"\bon hold\b|\bno,?\s+nobody has\b", r, re.I) for _, _, replies in pairs for r, _ in replies):
+        return
+    # Only engage qa_session when at least one reply expresses pending, tentative, or deferred status
+    # (otherwise leave clean confirmed schedule Q&As like "When is the seminar? Monday at 9 am." to extract()).
+    if not any(
+        TENTATIVE_REPLY.search(" ".join(r for r, _ in replies))
+        or PENDING_REPLY.fullmatch(" ".join(r for r, _ in replies).strip())
+        or DEFER_REPLY.fullmatch(" ".join(r for r, _ in replies).strip())
+        for _, _, replies in pairs
+    ):
+        return
+    out = {k: [] for k in GROUPS if questions or k != "questions"}
+    for q_text, q_line, replies in pairs:
+        reply_text = " ".join(r for r, _ in replies)
+        all_lines = [q_line] + [rl for _, rl in replies]
+        ids = list(dict.fromkeys(l["id"] for l in all_lines))
+        warned = any(l.get("warnings") or l.get("speaker") in ("Unclear", "Mixed / unclear") for l in all_lines)
+        if TENTATIVE_REPLY.search(reply_text):
+            status = "Tentative"
+        elif PENDING_REPLY.fullmatch(reply_text.strip()):
+            status = "Pending"
+        elif DEFER_REPLY.fullmatch(reply_text.strip()):
+            status = "Deferred"
+        elif UNKNOWN.fullmatch(reply_text.strip()):
+            status = "Unresolved"
+        else:
+            status = "Confirmed"
+        if questions:
+            q_item = dict(text=q_text, answer=reply_text, status=status, line_ids=ids)
+            if warned:
+                q_item.update(uncertain=True, reason="Check the question and reply against the recording.")
+            out["questions"].append(q_item)
+        # Emit structured schedule/decision notes with explicit status (never stripping uncertainty).
+        day_match = SCHEDULE_DAY.search(reply_text)
+        if day_match and re.search(r"\b(?:when|meeting|meet|schedule|date)\b", q_text, re.I):
+            subj = re.sub(r"^when (?:are we |is |will we )?", "", q_text.rstrip("?"), flags=re.I).strip()
+            subj = subj[0].upper() + subj[1:] if subj else "Meeting"
+            when_val = day_match[1].strip()
+            if status == "Tentative":
+                out["schedule"].append(dict(
+                    text=subj,
+                    when=f"{when_val} (tentative, not confirmed)",
+                    status="Tentative",
+                    line_ids=ids,
+                    uncertain=True,
+                    reason="Tentative schedule — explicitly described as not confirmed.",
+                ))
+            else:
+                sched = dict(text=subj, when=when_val, status=status, line_ids=ids)
+                if warned:
+                    sched.update(uncertain=True, reason="Check the schedule against the recording.")
+                out["schedule"].append(sched)
+        elif status == "Deferred":
+            topic = re.sub(r"^(?:should we |can we |shall we |do we )", "", q_text.rstrip("?"), flags=re.I).strip()
+            topic = re.sub(r"\s+today$", "", topic, flags=re.I)
+            title = (topic[0].upper() + topic[1:]) if topic else "Deferred decision"
+            note = dict(title=title, text=reply_text, status="Deferred", line_ids=ids)
+            if warned:
+                note.update(uncertain=True, reason="Check this deferred decision against the recording.")
+            out["notes"].append(note)
+        elif status in ("Pending", "Unresolved") and not questions:
+            out["notes"].append(dict(title=q_text.rstrip("?"), text=f"{status} · {reply_text}", status=status, line_ids=ids))
+    return out
 
 
 def unresolved_replies(lines):

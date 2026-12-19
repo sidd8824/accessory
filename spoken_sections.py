@@ -1,7 +1,7 @@
 """Cited cross-segment facts for explicit corrections, allocations and broken sentences."""
 import re
 
-from speech_facts import DAY, DAYS, HOURS, INVALID_OWNER, WORDS, before, normalize, number, structured_facts
+from speech_facts import DAY, DAYS, HOURS, INVALID_OWNER, WORDS, before, before_minutes, normalize, number, structured_facts
 
 
 def joined(lines):
@@ -145,13 +145,213 @@ def sections(lines, questions):
     text, cite = joined(lines)
     if len(text) > 3000 or "?" in text:
         return
-    result = budget(text, cite) or corrected_meeting(text, cite, lines) or timed_task(text, cite)
+    result = (budget(text, cite) or corrected_meeting(text, cite, lines)
+              or revised_schedule(text, cite) or reassignment_and_postponement(text, cite)
+              or team_assignments(text, cite) or timed_task(text, cite))
     if result:
         out = dict(notes=[], actions=[], schedule=[], corrections=[])
         if questions:
             out["questions"] = []
         out.update(result)
         return out
+
+
+TEEN_TY = {13: 30, 14: 40, 15: 50, 16: 60, 17: 70, 18: 80, 19: 90}
+CLOCK_RE = r"(?:1[0-2]|[1-9])(?::[0-5]\d)?\s*[ap]\.?m\.?"
+NO_INVITE_RE = re.compile(
+    r"(?:please )?(?:do not|don['’]t|never) send (?:any |the |that |this )?"
+    r"(?:invitations?|invites?|progress |status |follow-up )?(?:e-?mails?|messages?|replies?|invitations?|invites?)?(?: yet)?[.!]?",
+    re.I,
+)
+
+
+def _std_clock(raw):
+    text = normalize(raw.strip(" .")).upper()
+    m = re.fullmatch(r"(\d{1,2})(?::(\d\d))?\s*([AP])\.?M\.?", text)
+    if not m:
+        return None
+    return f"{int(m[1])}:{m[2] or '00'} {m[3]}M"
+
+
+def _clean_breaks(text):
+    # Stitch mid-clause ASR period splits without altering character indices in original text.
+    text = re.sub(r"\bby\.\s+(?=" + DAY + r"\b)", "by ", text, flags=re.I)
+    text = re.sub(r"\bhas been\.\s+(?=postponed|pushed|moved|rescheduled|delayed)", "has been ", text, flags=re.I)
+    text = re.sub(r"\buntil next\.\s+(?=" + DAY + r"\b)", "until next ", text, flags=re.I)
+    text = re.sub(r"\b(?:on|at)\.\s+(?=" + DAY + r"|\d)", lambda m: m[0].replace(".", ""), text, flags=re.I)
+    return text
+
+
+def revised_schedule(text, cite):
+    """Handle chained meeting time revisions, minute/hour prep deadlines, and no-send rules."""
+    cleaned = re.sub(r"(?<=\S)\.\s+(?=(?:on|at)\s+(?:" + DAY + r"|\d)|[ap]\.?m\b)", " ", text, flags=re.I)
+    head = re.match(
+        r"(?:a )?schedule(?:d)? a meeting with (?P<person>(?:Professor|Prof\.?|Dr\.?|Mr\.?|Ms\.?|Mrs\.?)\s+[A-Z][a-zA-Z'-]+|[A-Z][a-zA-Z'-]+(?:\s+(?!On\b|At\b|In\b|For\b|To\b|By\b)[A-Z][a-zA-Z'-]+)?)",
+        cleaned, re.I,
+    )
+    if not head:
+        return
+    final = re.search(
+        rf"(?:let['’]s\s+)?(?:finalize|finalise|confirm|set it for|make it finally)\s+(?P<day>{DAY})\s+at\s+(?P<clock>{CLOCK_RE})",
+        cleaned[head.end():], re.I,
+    )
+    if not final:
+        return
+    # Require at least one rejected/revised earlier day or time so simple single schedules stay on normal path.
+    between = cleaned[head.end():head.end() + final.start()]
+    if not re.search(rf"\b(?:actually|wait|won['’]t work|not|instead|make it)\b", between, re.I):
+        return
+    person = " ".join(head["person"].split())
+    day = DAYS.get(final["day"], final["day"].title())
+    clock = _std_clock(final["clock"])
+    if not clock:
+        return
+    final_end = head.end() + final.end()
+    # Map citation onto full meeting+revision span.
+    span_obj = re.match(r".+", text)
+    sched_cite = cite(span_obj)
+    # Narrow schedule citation to lines up through finalization if possible.
+    m_final_orig = re.search(rf"(?:finalize|finalise|confirm)\s+{re.escape(final['day'])}", text, re.I)
+    if m_final_orig:
+        sched_cite = cite(re.match(r".{" + str(min(len(text), m_final_orig.end() + 25)) + r"}", text, re.S))
+    schedule = [dict(text=f"Meeting with {person}", when=f"{day} {clock}", status="Confirmed", **sched_cite)]
+    actions, notes = [], []
+    tail = cleaned[final_end:].strip(" .,")
+    prep = re.search(
+        rf"prepare (?:the )?(?P<work>[\w -]{{2,40}}?)(?:[.,]\s*(?:ah|uh|um)?[.,]?\s*|\s+)"
+        rf"(?P<qty>\d+|(?:{WORDS})(?:[ -](?:{WORDS})){{0,2}})\s+(?P<unit>minutes?|mins?|hours?|hrs?)\s+before (?:the )?meeting",
+        tail, re.I,
+    )
+    if prep:
+        raw_qty = prep["qty"].strip().lower()
+        qty = int(raw_qty) if raw_qty.isdigit() else number(raw_qty.replace("-", " ").split())
+        if not qty or qty <= 0:
+            return
+        is_hour = prep["unit"].lower().startswith("h")
+        mins = qty * 60 if is_hour else qty
+        deadline = before_minutes(clock, mins)
+        unit_label = ("hour" if qty == 1 else "hours") if is_hour else ("minute" if qty == 1 else "minutes")
+        act = dict(
+            text=f"prepare {prep['work'].strip()} · {qty} {unit_label} before {clock}",
+            owner=None,
+            deadline=deadline,
+            status="Confirmed",
+            **cite(span_obj),
+        )
+        if not is_hour and qty in TEEN_TY:
+            alt = TEEN_TY[qty]
+            act.update(
+                uncertain=True,
+                status="Review",
+                reason=f"Calculated {deadline} from {qty} minutes before {clock}. Check {qty} vs {alt} minutes ({before_minutes(clock, alt)}) against the audio.",
+            )
+        actions.append(act)
+        tail = (tail[:prep.start()] + " " + tail[prep.end():]).strip(" .,")
+    if tail:
+        no_send = NO_INVITE_RE.fullmatch(tail)
+        if not no_send:
+            return
+        notes.append(dict(title="Do not send", text=tail.rstrip(".") + ".", status="Confirmed", **cite(span_obj)))
+    return dict(notes=notes, actions=actions, schedule=schedule)
+
+
+def reassignment_and_postponement(text, cite):
+    """Capture explicit owner reassignments, continuations and postponed milestones cleanly."""
+    cleaned = _clean_breaks(text)
+    if not re.search(r"\b(?:postponed|pushed|rescheduled|delayed|busy with|continue working)\b", cleaned, re.I):
+        return
+    if re.search(r"\b(?:budget|rupees|monthly|subscription)\b|₹", cleaned, re.I):
+        return
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", cleaned) if s.strip()]
+    if not sentences or len(sentences) > 6:
+        return
+    notes, actions, schedule = [], [], []
+    span_obj = re.match(r".+", text, re.S)
+    for sent in sentences:
+        plain = sent.rstrip(".! ")
+        # Reassignment: "[Actually,] <Old> is busy with <reason>, so <New> will <work> [now]"
+        reassign = re.fullmatch(
+            r"(?:Actually,?\s+)?(?P<old>[A-Z][a-zA-Z'-]+) is (?P<status>busy with|away for|unavailable due to|unavailable with|out for) "
+            r"(?P<reason>[^,]+?),\s*so (?P<new>[A-Z][a-zA-Z'-]+) will (?P<work>.+?)(?:\s+now)?",
+            plain, re.I,
+        )
+        if reassign and reassign["old"].casefold() not in INVALID_OWNER and reassign["new"].casefold() not in INVALID_OWNER:
+            old, new = reassign["old"], reassign["new"]
+            reason_txt = f"{old} is {reassign['status']} {reassign['reason'].strip()}"
+            work = reassign["work"].strip()
+            topic_work = re.sub(r"^(?:handle|work on|take over|manage|lead)\s+", "", work, flags=re.I)
+            m_pos = re.search(re.escape(new), text)
+            c = cite(m_pos) if m_pos else cite(span_obj)
+            notes.append(dict(
+                title="Reassignment",
+                text=f"{new} takes over {topic_work} ({reason_txt})",
+                status="Confirmed",
+                reassigned_from=old,
+                reassigned_to=new,
+                **c,
+            ))
+            actions.append(dict(text=work, owner=new, deadline=None, status="Confirmed", **c))
+            continue
+        # Continuation: "<Owner> will continue [working on] <work>"
+        cont = re.fullmatch(r"(?P<owner>[A-Z][a-zA-Z'-]+) will (?P<work>continue .+?)", plain)
+        if cont and cont["owner"].casefold() not in INVALID_OWNER:
+            m_pos = re.search(re.escape(cont["owner"]), text)
+            c = cite(m_pos) if m_pos else cite(span_obj)
+            actions.append(dict(text=cont["work"].strip(), owner=cont["owner"], deadline=None, status="Confirmed", **c))
+            continue
+        # Postponement: "[The] <subject> has been postponed until [next] <day>"
+        post = re.fullmatch(
+            rf"(?:The )?(?P<subject>[A-Za-z][\w -]{{1,60}}?) (?:has been |is |was )?"
+            rf"(?P<verb>postponed|pushed|moved|rescheduled|delayed) (?:until|to|till) "
+            rf"(?P<when>(?:next |this )?(?:{DAY}|tomorrow|next week)(?:\s+at\s+{CLOCK_RE})?)",
+            plain, re.I,
+        )
+        if post:
+            subj = post["subject"].strip()
+            subj_title = subj[0].upper() + subj[1:]
+            when = f"Postponed until {post['when'].strip()}"
+            m_pos = re.search(re.escape(subj[:12]), text, re.I)
+            c = cite(m_pos) if m_pos else cite(span_obj)
+            schedule.append(dict(text=subj_title, when=when, status="Confirmed", **c))
+            continue
+        return
+    if actions or schedule or notes:
+        return dict(notes=notes, actions=actions, schedule=schedule)
+
+
+def team_assignments(text, cite):
+    """Split multi-person assignment lists without leaking a trailing deadline onto earlier owners."""
+    cleaned = _clean_breaks(text)
+    if re.search(r"\b(?:actually|instead|not|never|maybe|probably|postponed|busy|budget|rupees)\b|₹|\?", cleaned, re.I):
+        return
+    intro = re.match(r"^(?P<intro>[^?!]{4,180}?\b(?:are|is) working on [\w -]{2,60})\.\s*", cleaned, re.I)
+    body = cleaned[intro.end():] if intro else cleaned
+    clauses = [c.strip(" .,") for c in re.split(r"(?:\.\s+|,\s+and\s+|\s+and\s+(?=[A-Z][a-zA-Z'-]+\s+will\b)|,\s+(?=[A-Z][a-zA-Z'-]+\s+will\b))", body) if c.strip(" .,")]
+    if len(clauses) < 2:
+        return
+    actions, schedule = [], []
+    span_obj = re.match(r".+", text, re.S)
+    for clause in clauses:
+        m = re.fullmatch(
+            rf"(?P<owner>[A-Z][a-zA-Z'-]+) will (?P<work>(?:handle|design|complete|finish|build|work on|review|prepare|deliver|submit|lead|manage|test|write|fix|update|develop) [\w -]{{2,100}}?)"
+            rf"(?:\s+by\s+(?P<day>{DAY}))?",
+            clause, re.I,
+        )
+        if not m or m["owner"].casefold() in INVALID_OWNER:
+            return
+        owner = m["owner"][0].upper() + m["owner"][1:]
+        work = m["work"].strip()
+        day = DAYS.get(m["day"], m["day"].title()) if m["day"] else None
+        m_pos = re.search(re.escape(owner) + r"\s+will\b", text)
+        c = cite(m_pos) if m_pos else cite(span_obj)
+        actions.append(dict(text=work, owner=owner, deadline=day, status="Confirmed", **c))
+        if day:
+            schedule.append(dict(text=f"{owner} · {work}", when=day, status="Confirmed", **c))
+    notes = []
+    if intro:
+        c = cite(re.match(r".{" + str(min(len(text), len(intro["intro"]) + 1)) + r"}", text, re.S))
+        notes.append(dict(title="Project team", text=intro["intro"].strip() + ".", status="Confirmed", **c))
+    return dict(notes=notes, actions=actions, schedule=schedule)
 
 
 # An ASR pause may insert a full stop immediately after "will" or before "on".
