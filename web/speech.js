@@ -8,12 +8,16 @@ window.SpeechPilot = (() => {
   function vocabulary() {
     return WM.prefs().private ? [] : WM.get("vocabulary", []);
   }
-  const learning = () => !WM.prefs().private && WM.get("learnTerms", false) === true;
+  const learning = () => !WM.prefs().private && WM.get("learnTerms", true) === true;
   const pending = () => learning() ? WM.get("termPairs", []) : [];
   const segmenter = Intl.Segmenter && new Intl.Segmenter(undefined, { granularity: "word" });
   const numberWords = new Set(`zero one two three four five six seven eight nine ten eleven twelve thirteen
     fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety
     hundred thousand million billion lakh crore शून्य एक दो तीन चार पाँच पांच छह सात आठ नौ दस सौ हजार हज़ार लाख करोड़
+    not no yes never now later before after on off send sent cancel approve reject can cannot do did
+    today tomorrow yesterday monday tuesday wednesday thursday friday saturday sunday am pm rupee rupees
+    day days week weeks month months hour hours minute minutes kg km usd inr nahi nahin haan मत नहीं कल आज
+    सोमवार मंगलवार बुधवार गुरुवार शुक्रवार शनिवार रविवार बजे दिन महीने साल घंटे रुपये
     वन टू थ्री फोर फाइव सिक्स सेवन एट नाइन टेन`.split(/\s+/));
 
   // Only one aligned word may change. Never persist either line or nearby context.
@@ -31,51 +35,54 @@ window.SpeechPilot = (() => {
     return pair;
   }
   function learnEdits(lines, fields) {
-    if (!learning()) return [];
-    const pairs = pending(), repeated = [], seen = new Set();
-    const known = new Set(vocabulary().map(([heard]) => heard.toLowerCase()));
+    if (!learning()) return;
+    const edits = new Map();
     fields.forEach((field, i) => {
-      const pair = correction(lines[i].text, field.value);
+      const baseline = field.defaultValue;
+      if (field.value === baseline) return;
+      // A manually reverted replacement should not recur on the next recording.
+      for (const m of suggestions(lines[i].text)) {
+        if (m.auto && field.value.search(m.pattern) >= 0 && baseline.search(m.pattern) < 0)
+          removeTerm(m.heard);
+      }
+      const pair = correction(lines[i].text, field.value) || correction(baseline, field.value);
       if (!pair) return;
       const [heard, saved] = pair, key = heard.toLowerCase();
-      if (known.has(key) || seen.has(key)) return;
-      seen.add(key);
-      const index = pairs.findIndex(([h, s]) => h.toLowerCase() === key && s === saved);
-      const count = index < 0 ? 1 : pairs.splice(index, 1)[0][2] + 1;
-      pairs.push([heard, saved, count]);
-      if (count === 2) repeated.push(heard);
+      // A review counts once. Conflicting edits in one review teach nothing.
+      edits.set(key, edits.has(key) && edits.get(key)?.[1] !== saved ? null : pair);
     });
-    if (!seen.size || !WM.set("termPairs", pairs.slice(-50))) return [];
-    return repeated;
+    if (!edits.size) return;
+    let pairs = pending();
+    for (const [key, pair] of edits) {
+      const previous = pairs.filter(([h]) => h.toLowerCase() === key);
+      pairs = pairs.filter(([h]) => h.toLowerCase() !== key);
+      if (!pair) continue;
+      const [heard, saved] = pair;
+      const known = vocabulary().find(([h]) => h.toLowerCase() === key);
+      if (known && known[2] !== "auto") continue;
+      if (known && known[1] === saved) continue;
+      if (known) removeTerm(known[0]);
+      if (previous.length === 1 && previous[0][1] === saved && saveTerm(heard, saved, "auto")) continue;
+      pairs.push([heard, saved, 1]);
+    }
+    WM.set("termPairs", pairs.slice(-50));
+  }
+  function removeTerm(heard) {
+    if (!WM.prefs().private) WM.set("vocabulary", vocabulary().filter(([h]) => h !== heard));
   }
   function forget(heard, saved) {
     if (learning()) WM.set("termPairs", pending().filter(([h, s]) =>
       h.toLowerCase() !== heard.toLowerCase() || (saved && saved !== s)));
   }
-  function drawPairs(list, repeated) {
+  function drawPairs(list) {
     list.replaceChildren();
-    for (const [heard, saved, count] of pending()) {
-      if (repeated && (count !== 2 || !repeated.includes(heard))) continue;
-      const row = document.createElement("div");
-      row.append(heard + " → " + saved + " · " + count + (count === 1 ? " review " : " reviews "));
-      for (const action of ["Confirm", "Forget"]) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "btn";
-        button.textContent = action;
-        button.onclick = () => {
-          if (!learning()) return;
-          if (action === "Confirm") saveTerm(heard, saved);
-          else forget(heard, saved);
-          drawTerms();
-          if (repeated) {
-            drawPairs(list, repeated);
-            if (!list.childElementCount) by("term-review").close();
-          }
-        };
-        row.append(button);
-      }
-      list.append(row);
+    for (const [heard, saved] of pending()) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn";
+      button.textContent = heard + " → " + saved + " · Seen once · Forget";
+      button.onclick = () => { forget(heard, saved); drawTerms(); };
+      list.append(button);
     }
   }
   by("learn-terms").onchange = function () {
@@ -89,12 +96,12 @@ window.SpeechPilot = (() => {
     by("vocab").hidden = WM.prefs().private;
     const list = by("terms");
     list.replaceChildren();
-    for (const [heard, saved] of vocabulary()) {
+    for (const [heard, saved, mode] of vocabulary()) {
       const remove = document.createElement("button");
       remove.className = "btn";
-      remove.textContent = heard + " → " + saved + " · Remove";
+      remove.textContent = heard + " → " + saved + (mode === "auto" ? " · Learned" : "") + " · Remove";
       remove.onclick = () => {
-        if (!WM.prefs().private) WM.set("vocabulary", vocabulary().filter(([h]) => h !== heard));
+        removeTerm(heard);
         drawTerms();
       };
       list.append(remove);
@@ -108,19 +115,20 @@ window.SpeechPilot = (() => {
       drawTerms();
     }
   };
-  function saveTerm(heard, saved) {
+  function saveTerm(heard, saved, mode) {
     if (WM.prefs().private || !heard || !saved || heard === saved) return WM.toast("Enter two different spellings.");
-    const terms = vocabulary().filter(([h]) => h !== heard);
+    const terms = vocabulary().filter(([h]) => h.toLowerCase() !== heard.toLowerCase());
     if (terms.length >= 200) return WM.toast("Remove a spelling before adding another.");
-    if (!WM.set("vocabulary", [...terms, [heard, saved]])) return false;
+    if (!WM.set("vocabulary", [...terms, mode ? [heard, saved, mode] : [heard, saved]])) return false;
     forget(heard);
     return true;
   }
   function suggestions(text) {
-    return vocabulary().flatMap(([heard, saved]) => {
+    return vocabulary().flatMap(([heard, saved, mode]) => {
+      if (mode === "auto" && !learning()) return [];
       const literal = heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const pattern = new RegExp("(?<![\\p{L}\\p{M}\\p{N}])" + literal + "(?![\\p{L}\\p{M}\\p{N}])", "giu");
-      return text.search(pattern) < 0 ? [] : [{ heard, saved, pattern }];
+      const pattern = new RegExp("(?<![\\p{L}\\p{M}\\p{N}])" + literal + "(?![\\p{L}\\p{M}\\p{N}])", mode === "auto" ? "gu" : "giu");
+      return text.search(pattern) < 0 ? [] : [{ heard, saved, pattern, auto: mode === "auto" }];
     });
   }
   function remember() {
@@ -318,6 +326,7 @@ window.SpeechPilot = (() => {
         }
         body.append(comparison);
       }
+      const undo = new Set();
       const fields = report.segments.map((line) => {
         const label = document.createElement("label");
         const info = document.createElement("span");
@@ -331,9 +340,33 @@ window.SpeechPilot = (() => {
         input.dir = "auto";
         label.append(info, input);
         body.append(label);
-        for (const { heard, saved, pattern } of suggestions(line.text)) {
+        const matches = suggestions(line.text);
+        const learned = matches.filter(m => m.auto);
+        // Replace original matches in one pass, never feed one replacement into another.
+        function applyLearned() {
+          const changes = learned.filter(m => !undo.has(m.heard)).flatMap(m =>
+            [...line.text.matchAll(m.pattern)].map(hit => ({ ...m, index: hit.index })));
+          input.value = changes.sort((a,b) => b.index - a.index).reduce((text, change) =>
+            text.slice(0, change.index) + change.saved + text.slice(change.index + change.heard.length), line.text);
+          input.defaultValue = input.value;
+        }
+        applyLearned();
+        for (const { heard, saved, pattern, auto } of matches) {
           const apply = document.createElement("button");
           apply.className = "btn";
+          if (auto) {
+            apply.textContent = heard + " → " + saved + " · Undo";
+            apply.onclick = () => {
+              undo.add(heard);
+              for (const button of body.querySelectorAll("[data-learned]")) {
+                if (button.dataset.learned === heard) button.remove();
+              }
+              for (const field of fields) field.revertLearned(heard);
+            };
+            apply.dataset.learned = heard;
+            body.append(apply);
+            continue;
+          }
           apply.textContent = "Use " + saved + " for " + heard;
           apply.onclick = () => {
             input.value = input.value.replace(pattern, () => saved);
@@ -341,10 +374,18 @@ window.SpeechPilot = (() => {
           };
           body.append(apply);
         }
+        input.revertLearned = heard => {
+          if (!learned.some(m => m.heard === heard)) return;
+          if (input.value === input.defaultValue) return applyLearned();
+          // Preserve other edits when reverting a learned name.
+          const saved = learned.find(m => m.heard === heard).saved;
+          const token = new RegExp("(?<![\\p{L}\\p{M}\\p{N}])" + saved + "(?![\\p{L}\\p{M}\\p{N}])", "gu");
+          if (line.text.search(token) < 0) input.value = input.value.replace(token, () => heard);
+        };
         return input;
       });
       const optedIn = learning();
-      let result = null, repeated = [];
+      let result = null;
       by("speech-accept").textContent = WM.prefs().private ? "Preview note" : "Create notes";
       by("speech-accept").onclick = () => {
         const segments = fields.flatMap((field, i) =>
@@ -352,7 +393,10 @@ window.SpeechPilot = (() => {
         );
         if (!segments.length) return WM.toast("Keep at least one line or discard this recording.");
         result = segments;
-        if (optedIn) repeated = learnEdits(report.segments, fields);
+        if (optedIn && learning()) {
+          for (const heard of undo) removeTerm(heard);
+          learnEdits(report.segments, fields);
+        }
         dialog.close();
       };
       by("speech-cancel").onclick = () => dialog.close();
@@ -364,16 +408,7 @@ window.SpeechPilot = (() => {
         body.replaceChildren();
         by("speech-info").textContent = "";
         dialog.onclose = by("speech-accept").onclick = by("speech-cancel").onclick = null;
-        const prompt = by("term-review"), list = by("repeat-terms");
-        if (repeated.length) drawPairs(list, repeated);
-        if (!list.childElementCount) return resolve(result);
-        by("terms-done").onclick = () => prompt.close();
-        prompt.onclose = () => {
-          list.replaceChildren();
-          prompt.onclose = by("terms-done").onclick = null;
-          resolve(result);
-        };
-        prompt.showModal();
+        resolve(result);
       };
       dialog.showModal();
       dialog.scrollTop = 0;

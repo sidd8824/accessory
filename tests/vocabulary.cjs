@@ -41,6 +41,10 @@ const { chromium } = require("playwright-core");
       await page.waitForSelector("#speech-sheet", { state: "hidden" });
     }
     const finish = () => page.evaluate(() => window.result);
+    await settings();
+    assert.equal(await page.isChecked("#learn-terms"), true);
+    await page.uncheck("#learn-terms");
+    await close();
     await review();
     await finish();
     assert.deepEqual(await pairs(), []);
@@ -61,12 +65,35 @@ const { chromium } = require("playwright-core");
     assert.deepEqual(await pairs(), [["Sarma", "Sharma", 1]]);
     await page.evaluate(() => WM.update({ private: false }));
     await review([edit, ["Ask Divya", "Ask Divia"]]);
-    await page.waitForSelector("#term-review[open]");
-    assert.equal(await page.evaluate(() => SpeechPilot.suggestions("Sarma").length), 0);
-    await page.click("#repeat-terms button:text('Confirm')");
+    assert.equal(await page.locator("#term-review").count(), 0);
     assert.equal((await finish())[0].text, edit[1]);
     assert.deepEqual(await pairs(), [["Divya", "Divia", 1]]);
     assert.equal(await page.evaluate(() => SpeechPilot.suggestions("Sarma!")[0].saved), "Sharma");
+    async function learned(text, expected, undo = false, discard = false) {
+      await page.evaluate(text => {
+        window.time = () => "00:05";
+        window.result = SpeechPilot.review({segments: [{text, warnings:[], id:1, start_ms:0}]}, new Blob());
+      }, text);
+      const field = page.locator("#speech-lines textarea");
+      assert.equal(await field.inputValue(), expected);
+      if (undo) await page.click("#speech-lines button:text('Undo')");
+      await page.click(discard ? "#speech-cancel" : "#speech-accept");
+      const result = await finish();
+      if (!discard) assert.equal(result[0].text, undo ? text : expected);
+    }
+    await page.reload();
+    await learned("Sarma and Sarmana", "Sharma and Sarmana");
+    await learned("Sarma", "Sharma", true, true);
+    await learned("Sarma", "Sharma");
+    await page.evaluate(() => WM.update({private:true}));
+    await learned("Sarma", "Sarma");
+    await page.evaluate(() => WM.update({private:false}));
+    await review([["प्रोफेसर सरमा", "प्रोफेसर Sharma"]]);
+    await finish();
+    await review([["प्रोफेसर सरमा", "प्रोफेसर Sharma"]]);
+    await finish();
+    await learned("प्रोफेसर सरमा", "प्रोफेसर Sharma", true);
+    await learned("प्रोफेसर सरमा", "प्रोफेसर सरमा");
     await settings();
     await page.click("#pending-terms button:text('Forget')");
     assert.deepEqual(await pairs(), []);
@@ -85,7 +112,7 @@ const { chromium } = require("playwright-core");
     assert.equal(await page.evaluate(() => SpeechPilot.suggestions("Sarma").length), 0);
     assert.equal(await page.evaluate(() => SpeechPilot.suggestions("सर्मा").length), 1);
     assert.deepEqual(errors, []);
-    console.log("Vocabulary consent, review, confirmation, privacy, forgetting and Turbo coverage passed.");
+    console.log("Vocabulary consent, automatic reuse, undo, privacy, forgetting and Turbo coverage passed.");
   } finally {
     await browser.close();
   }

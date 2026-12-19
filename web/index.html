@@ -164,9 +164,9 @@
       <label class="check"><input type="checkbox" id="questions" />Save questions in notes</label>
       <details id="vocab">
         <summary>Personal vocabulary</summary>
-        <p>Confirm names or terms here. Matching suggestions appear during transcript review on this browser.</p>
+        <p>Learned spellings are applied during review. You can undo them before creating notes. Manually added terms appear as suggestions.</p>
         <label class="check"><input type="checkbox" id="learn-terms" autocomplete="off" />Learn from transcript edits</label>
-        <small class="subtle">When enabled, this browser keeps up to 50 single-word correction pairs and counts from accepted reviews. After two reviews, you’ll be asked to confirm the spelling. Private mode pauses learning. Switching learning off clears unconfirmed pairs.</small>
+        <small class="subtle">This browser remembers up to 50 pending word pairs. Correct the same spelling in two separate reviews to use it automatically. Private mode pauses learning. Turning this off clears pending pairs and pauses automatic replacements.</small>
         <div id="pending-terms" class="stack"></div>
         <label>As heard<input id="heard-term" maxlength="60" placeholder="सर्मा" /></label>
         <label>Preferred spelling<input id="saved-term" maxlength="60" placeholder="Sharma" /></label>
@@ -196,12 +196,6 @@
         <button id="speech-cancel" class="btn">Discard</button
         ><button class="btn primary" id="speech-accept">Create notes</button>
       </div>
-    </dialog>
-    <dialog id="term-review" aria-labelledby="term-title">
-      <h2 id="term-title">Remember these spellings?</h2>
-      <p>You made these edits in separate reviews. Confirm a spelling to suggest it in future transcripts on this browser.</p>
-      <div id="repeat-terms" class="stack"></div>
-      <button type="button" class="btn primary" id="terms-done">Continue to notes</button>
     </dialog>
     <div id="toasts" role="status" aria-live="polite"></div>
   </body>
