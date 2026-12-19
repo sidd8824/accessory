@@ -1,0 +1,110 @@
+"""Extract independently supported clauses while preserving context for the rest."""
+import re
+
+from speech_facts import DAY, INVALID_OWNER, normalize, structured_facts, NUM
+
+BOUNDARY = re.compile(r"(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<![ap]\.)(?<=[?!।。;.])\s+(?=[^0-9])", re.I)
+FILLER = re.compile(r"(?:quick update|just an update|good point|yes|okay|ok|haan|हाँ|hmm|thanks|thank you)[.!।]*", re.I)
+CONFLICT = re.compile(r"\b(?:actually|cancel|instead|ignore|correction|make that|sorry|earlier|revised|"
+                      r"rescheduled|maybe|unless|possibly|tentative|perhaps|if|not|never|nahi|no longer)\b|नहीं|मत ", re.I)
+ROMAN_TASK = re.compile(r"([A-Z][a-zA-Z'-]+) (.{2,90}?) (?:karega|karegi|karenge|karegaa|karegee)$")
+HINDI_TASK = re.compile(r"([\u0900-\u097f]+) (.{2,90}?(?:ेगा|ेगी|ेंगी|ेंगे))$")
+WHEN = re.compile(rf"(?P<day>{DAY})\s+(?:(?:at|ko)\s+)?(?P<time>noon|midnight|"
+                  r"(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*[ap]\.?m\.?)?|(?:1[0-2]|0?[1-9])\s*[ap]\.?m\.?)(?!\w)", re.I)
+QUANTITY = re.compile(r"[₹£$€]\s*\d|\d+(?:\.\d+)?\s*(?:kg|km|litres?|liters?|metres?|meters?|grams?|rupees?)\b", re.I)
+SEPARATE = re.compile(r"\s+(?:and|aur|और)\s+|,\s+(?!\d)", re.I)
+GROUPS = ("notes", "actions", "schedule", "questions", "corrections")
+
+
+def _clauses(sentence):
+    chunks = SEPARATE.split(sentence.rstrip(" .।。"))
+    if len(chunks) > 1 and any(all(pattern.search(normalize(c)) for c in chunks)
+                               for pattern in (WHEN, QUANTITY, ROMAN_TASK, HINDI_TASK)):
+        return chunks
+    return [sentence]
+
+
+def _simple(phrase, line, question):
+    text = normalize(phrase.strip(" .।。"))
+    base = {"line_ids":[line["id"]]}
+    if line.get("warnings") or line.get("speaker") in ("Mixed / unclear", "Unclear"):
+        base.update(uncertain=True, reason="Check this detail against the recording.")
+    text = re.sub(r"\b(" + "|".join(k for k,v in NUM.items() if 0 < v <= 12) + r") (?=[ap]\.?m\b)",
+                  lambda m: str(NUM[m[1].lower()]) + " ", text, flags=re.I)
+    if CONFLICT.search(text):
+        return
+    action = ROMAN_TASK.fullmatch(text) or HINDI_TASK.fullmatch(text)
+    if (action and action[1].casefold() not in INVALID_OWNER
+            and not re.search(r"\b(?:aur|karega|karegi|will)\b|और|करेगा|करेगी|बजे|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार", text[:action.start(2)] + action[2].rsplit(" ", 1)[0])):
+        return "actions", dict(base, text=action[2], owner=action[1], deadline=None)
+    times = list(WHEN.finditer(text))
+    if len(times) == 1:
+        hit = times[0]
+        subject = re.sub(r"\b(?:on|at|ko|is|hai)$", "", text[:hit.start()].strip(), flags=re.I).strip()
+        rest = text[hit.end():].strip()
+        if rest and rest.lower() not in ("hai", "है"):
+            return
+        if not subject and question:
+            # A bare answer depends on the previous question. Do not silently guess the topic.
+            subject = question.rstrip("?")
+            base.update(uncertain=True, reason="Check the connection to the preceding question.")
+        if subject:
+            return "schedule", dict(base, text=subject, when=hit[0])
+    if QUANTITY.search(text) and len(text) <= 240:
+        return "notes", dict(base, text=text, title="Amounts and units")
+    if re.search(r"^(?:i prefer|please (?:do not|don't)|my preference is|we decided|we agreed)\b", text, re.I):
+        return "notes", dict(base, text=phrase, title="Preference or decision")
+    return None
+
+
+def extract(lines, questions):
+    """Return verified templates and residual segments. No splitting across corrections."""
+    found = {k: [] for k in GROUPS if questions or k != "questions"}
+    remaining = []
+    if any(CONFLICT.search(l["text"]) for l in lines):
+        return found, lines
+    for line in lines:
+        unused = []
+        question = ""
+        parts = BOUNDARY.split(line["text"].strip())
+        # Keep adjacent clauses together when a relative deadline depends on its meeting.
+        i = 0
+        while i < len(parts):
+            phrase = parts[i]
+            i += 1
+            if i < len(parts) and not phrase.endswith("?"):
+                joined = structured_facts([dict(line, text=phrase + " " + parts[i])], questions)
+                if joined:
+                    for group in found:
+                        found[group].extend(joined.get(group, []))
+                    i += 1
+                    question = ""
+                    continue
+            if not phrase or FILLER.fullmatch(phrase):
+                continue
+            if phrase.endswith("?"):
+                question = phrase
+                if questions:
+                    item = dict(text=phrase, line_ids=[line["id"]])
+                    if line.get("warnings"):
+                        item.update(uncertain=True, reason="Check the wording of the question.")
+                    found["questions"].append(item)
+                continue
+            phrase = re.sub(r"^(?:yes|haan|हाँ|okay),\s*", "", phrase, flags=re.I)
+            for clause in _clauses(phrase):
+                exact = structured_facts([dict(line, text=clause)], questions)
+                if exact:
+                    for group in found:
+                        found[group].extend(exact.get(group, []))
+                    continue
+                fact = _simple(clause, line, question)
+                if fact:
+                    found[fact[0]].append(fact[1])
+                else:
+                    unused.append(clause)
+            question = ""
+        if unused:
+            remaining.append(dict(line, text=" ".join(unused)))
+    if not any(found.values()) or (not any(found[g] for g in ("notes","schedule","actions")) and remaining):
+        return {k: [] for k in found}, lines
+    return found, remaining

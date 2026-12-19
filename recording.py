@@ -7,6 +7,7 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 import note_critic
+import conversation
 from note_evidence import mismatch, explicit_questions
 from speech_facts import structured_facts, normalize, values
 from speech import analyze, models, speaker_paths
@@ -366,11 +367,23 @@ def _checked_notes(raw, schema, segments, indexed):
 
 
 def reviewed_notes(data):
-    result = propose_notes(data)
-    return note_critic.review(result, data["segments"], _ollama_json)
+    lines, _ = _validate(data)
+    questions = data.get("questions") is True
+    result = structured_facts(lines, questions)
+    if not result:
+        found, remaining = conversation.extract(lines, questions)
+        if not remaining:
+            result = dict(found, engine="Speech rules")
+        else:
+            result = propose_notes(dict(segments=remaining, questions=questions))
+            if any(found.values()):
+                for group, items in found.items():
+                    result[group] = items + result.get(group, [])
+                result["engine"] = "Speech rules + Qwen"
+    return note_critic.review(result, lines, _ollama_json)
 
 
-def propose_notes(data):
+def _validate(data):
     segments = data.get("segments") if isinstance(data, dict) else None
     if not isinstance(segments, list) or not 1 <= len(segments) <= 400:
         raise ValueError("A transcript is needed to generate notes.")
@@ -382,6 +395,11 @@ def propose_notes(data):
                 or line["id"] in indexed):
             raise ValueError("The transcript contains an invalid line.")
         indexed[line["id"]] = {key: line[key] for key in ("id", "text", "speaker", "warnings") if key in line}
+    return segments, indexed
+
+
+def propose_notes(data):
+    segments, indexed = _validate(data)
     questions = data.get("questions") is True
     facts = structured_facts(segments, questions)
     if facts:

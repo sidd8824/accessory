@@ -39,3 +39,32 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(result["notes"][1]["reason"], "Clock")
         self.assertEqual(result["critique"]["state"], "complete")
         self.assertEqual(check({"supported_0":"yes"})["critique"]["state"], "unavailable")
+
+    def test_two_people_and_one_due_date(self):
+        for text in ["Asha will finish the report and Ben will submit slides by Tuesday.",
+                     "Asha report finish karegi aur Ben slides submit karega."]:
+            with self.subTest(text):
+                from conversation import extract
+                result, pending = extract([dict(id=9,text=text)], True)
+                self.assertFalse(pending)
+                a,b = result["actions"]
+                self.assertEqual((a["owner"], b["owner"]), ("Asha", "Ben"))
+                self.assertIsNone(a["deadline"])
+                self.assertNotIn("slides", a["text"])
+                if "Tuesday" in text:
+                    self.assertEqual(b["deadline"], "Tuesday")
+
+    def test_non_owner_and_conditional(self):
+        from speech_facts import structured_facts
+        for text in ["Nobody will finish the paperwork by Friday.", "Maya will finish slides if approved."]:
+            self.assertIsNone(structured_facts([dict(id=1,text=text)], True))
+
+    def test_mixed_conversation(self):
+        from conversation import extract
+        text = "Quick update. Monday meeting with Priya at five thirty pm. Slides due three hours before. Can you bring the projector?"
+        result,left = extract([dict(id=2,text=text)], True)
+        self.assertEqual(left, [])
+        self.assertEqual(result["questions"][0]["text"], "Can you bring the projector?")
+        self.assertEqual(result["actions"][0]["deadline"], "2:30 PM")
+        self.assertEqual(result["schedule"][0]["when"], "Monday 5:30 PM")
+        self.assertNotIn("questions", extract([dict(id=2,text=text)], False)[0])

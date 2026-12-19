@@ -84,15 +84,21 @@ MEETING = re.compile(
     r"(?:[ ,।.]+(?P<work>प्रेजेंटेशन|presentation|रिपोर्ट|report|slides) "
     r"(?P<hours>[^ ]+) (?:घंटे पहले|hours before) (?:रेडी करनी है|ready करनी है|ready))?", re.I)
 RESERVE = re.compile(r"(?:और )?(?P<topic>[^ ,]+(?: [^ ,]+)?) के लिए (?P<amount>₹[\d,]+) reserve रखना", re.I)
-TASK = re.compile(rf"(?P<owner>[^ ,]+) will (?P<work>(?:complete|finish|deliver|submit|review|prepare) "
-                  rf"[\w \u0900-\u097F-]{{1,100}}?) by (?P<day>{DAY})(?=$|[ ,।.])", re.I)
+TASK = re.compile(
+    rf"(?P<owner>[^ ,.!?]+) will (?P<work>(?:complete|finish|deliver|submit|review|prepare|send|draft|"
+    rf"update|check|book|call|build|test|share|write|handle|publish|upload|order|collect|design|fix) "
+    rf"[\w \u0900-\u097F-]{{1,100}}?)"
+    rf"(?: by (?P<day>{DAY})(?=$|[ ,।.])|(?=$|[.,;।。]| and [^ ,]+ will ))", re.I)
+INVALID_OWNER = {"who","when","what","how","why","nobody","nothing","none","someone","anyone",
+                 "everyone","somebody","maybe","probably","perhaps","it","this","that","they","i","we",
+                 "you","he","she","which","neither","not","never"}
 
 
 EN_MEETING = re.compile(
     rf"(?P<day>{DAY}) meeting with (?P<person>[a-z.]+(?: [a-z.]+)?) at "
     r"(?:not [0-9:]+(?: [AP]M)?[, ]+)?(?P<time>\d{1,2}:\d\d [AP]M)"
     r"(?:[ ,.]+(?P<work>[a-z]+) (?:due|ready) (?P<hours>[a-z]+) hours? before)?", re.I)
-EN_RESERVE = re.compile(r"reserve (?P<amount>₹[\d,]+) for (?P<topic>[a-z-]+)(?=[,.]| $)", re.I)
+EN_RESERVE = re.compile(r"reserve (?P<amount>₹[\d,]+) for (?P<topic>[a-z-]+)(?=[,.]|$)", re.I)
 
 
 def structured_facts(lines, questions):
@@ -104,6 +110,7 @@ def structured_facts(lines, questions):
         part = normalize(line["text"].strip())
         ranges.append((len(text), len(text)+len(part), line))
         text += part + " "
+    text = text.rstrip()
     out = dict(notes=[], schedule=[], actions=[], corrections=[])
     if questions:
         out["questions"] = []
@@ -120,6 +127,8 @@ def structured_facts(lines, questions):
         if not match:
             return
         source = [l for a,b,l in ranges if a < match.end() and b > pos]
+        if len({l.get("speaker") for l in source}) > 1:
+            return
         ids = [l["id"] for l in source]
         pos = match.end()
         if match.re in (RESERVE, EN_RESERVE):
@@ -128,12 +137,22 @@ def structured_facts(lines, questions):
             out["notes"].append(dict(title="Reserve", text=f'{match["amount"]} for {match["topic"]}',
                 line_ids=ids, uncertain=True, reason="Confirm the spoken reserve and purpose."))
             continue
-        day = DAYS.get(match["day"], match["day"].title())
+        day = match["day"]
+        if day:
+            day = DAYS.get(day, day.title())
         if match.re is TASK:
-            if match["owner"].lower() in ("who", "when", "what", "how", "why"):
+            if (match["owner"].casefold() in INVALID_OWNER
+                    or re.search(r"\b(?:will|by|unless|if|maybe|not|never|instead|except|but|until|because|before|after|tomorrow|today)\b", match["work"], re.I)
+                    or not re.fullmatch(r"[^\W\d_][\w\u0900-\u097F'-]*", match["owner"])):
                 return
-            out["actions"].append(dict(text=match["work"], owner=match["owner"], deadline=day,
-                line_ids=ids, uncertain=True, reason="Confirm the speaker’s assignment and deadline."))
+            if text[pos:].lower().startswith(" and "):
+                pos += 5
+                if not TASK.match(text, pos):
+                    return
+            action = dict(text=match["work"], owner=match["owner"], deadline=day, line_ids=ids)
+            if any(l.get("warnings") or l.get("speaker") in ("Mixed / unclear", "Unclear") for l in source):
+                action.update(uncertain=True, reason="Confirm the speaker’s assignment and deadline.")
+            out["actions"].append(action)
             continue
         clock = match["time"].upper()
         if not re.fullmatch(r"(?:[1-9]|1[0-2]):[0-5]\d [AP]M", clock):
