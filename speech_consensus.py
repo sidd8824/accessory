@@ -28,7 +28,9 @@ def witness_model(lines, turbo):
         return "small"
     if re.search(r"[\u0900-\u097f]", source) and not re.search(r"[\u0900-\u097f]", alternate):
         return "small"
-    if alternate.count("?") > source.count("?") or re.search(r"\b[A-Z][a-z]+ (?:will|and|are|is)", source):
+    if alternate.count("?") > source.count("?"):
+        return "base"
+    if canonical(source) != canonical(alternate) and re.search(r"\b[A-Z][a-z]+ (?:will|and|are|is)", source):
         return "base"
 
 
