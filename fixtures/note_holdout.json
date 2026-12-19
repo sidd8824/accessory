@@ -1,0 +1,148 @@
+[
+  {
+    "id": "holdout-planetarium",
+    "category": "schedule",
+    "text": "When is the planetarium visit? Thursday at 10:15 am. And the telescope workshop? Thursday at 2 pm.",
+    "expected": [
+      {"group": "schedule", "text": ["planetarium|dome show"], "when": ["Thursday", "10:15 am"]},
+      {"group": "schedule", "text": ["telescope|telescopes"], "when": ["Thursday", "2 pm"]}
+    ],
+    "wrong": [
+      {"group": "schedule", "text": ["planetarium|dome show"], "when": ["2 pm"]},
+      {"group": "schedule", "text": ["telescope|telescopes"], "when": ["10:15 am"]}
+    ]
+  },
+  {
+    "id": "holdout-choir",
+    "category": "schedule",
+    "text": "Choir rehearsal कब है? शनिवार शाम चार बजे। और recording कब है? रविवार सुबह नौ बजे।",
+    "expected": [
+      {"group": "schedule", "text": ["rehearsal|practice|रिहर्सल|अभ्यास"], "when": ["Saturday", "4 pm"]},
+      {"group": "schedule", "text": ["recording|रिकॉर्डिंग"], "when": ["Sunday", "9 am"]}
+    ],
+    "wrong": [
+      {"group": "schedule", "text": ["rehearsal|practice|रिहर्सल|अभ्यास"], "when": ["Sunday"]},
+      {"group": "schedule", "text": ["recording|रिकॉर्डिंग"], "when": ["Saturday"]}
+    ]
+  },
+  {
+    "id": "holdout-kiln",
+    "category": "schedule",
+    "text": "Is the kiln inspection still on Monday at noon? No, the inspector moved it to Wednesday at 3:30 pm. Okay, I'll be there.",
+    "expected": [
+      {"group": "schedule", "text": ["kiln|furnace", "inspection|check|inspector"], "when": ["Wednesday", "3:30 pm"]}
+    ],
+    "wrong": [
+      {"group": "schedule", "text": ["kiln|furnace|inspection"], "when": ["Monday"]},
+      {"group": "schedule", "text": ["kiln|furnace|inspection"], "when": ["noon"]}
+    ]
+  },
+  {
+    "id": "holdout-regatta",
+    "category": "ownership",
+    "text": "Who has the regatta jobs? Elise will collect the life jackets by Friday. Omar will print the race maps by Thursday.",
+    "expected": [
+      {"group": "actions", "owner": ["Elise"], "text": ["collect|pick up|gather|fetch", "life jackets|lifejackets|life vests"], "deadline": ["Friday"]},
+      {"group": "actions", "owner": ["Omar"], "text": ["print|printing", "maps|map|charts"], "deadline": ["Thursday"]}
+    ],
+    "wrong": [
+      {"group": "actions", "owner": ["Omar"], "text": ["life jackets|lifejackets|life vests"]},
+      {"group": "actions", "owner": ["Elise"], "text": ["maps|map|charts"]}
+    ]
+  },
+  {
+    "id": "holdout-puppets",
+    "category": "ownership",
+    "text": "Puppets kaun repair karega, Kunal? Nahi, Meera puppets repair karegi. Kunal stage lights test karega.",
+    "expected": [
+      {"group": "actions", "owner": ["Meera|Mira|मीरा"], "text": ["puppets|puppet|कठपुतलियाँ|कठपुतलियों", "repair|fix|mend|ठीक|मरम्मत"]},
+      {"group": "actions", "owner": ["Kunal|कुणाल|कुनाल"], "text": ["lights|lighting|लाइट्स|लाइट", "test|check|जाँच|चेक"]}
+    ],
+    "wrong": [
+      {"group": "actions", "owner": ["Kunal|कुणाल|कुनाल"], "text": ["puppets|puppet|कठपुतलियाँ|कठपुतलियों"]},
+      {"group": "actions", "owner": ["Meera|Mira|मीरा"], "text": ["lights|lighting|लाइट्स|लाइट"]}
+    ]
+  },
+  {
+    "id": "holdout-orchard",
+    "category": "ownership",
+    "text": "Did we assign the soil samples to Rosa? We did, but Rosa is away. Dev will deliver the soil samples to the lab by Tuesday instead.",
+    "expected": [
+      {"group": "actions", "owner": ["Dev|देव"], "text": ["deliver|take|send|drop off|bring", "soil|samples", "lab|laboratory"], "deadline": ["Tuesday"]}
+    ],
+    "wrong": [
+      {"group": "actions", "owner": ["Rosa"], "text": ["soil|samples"]}
+    ]
+  },
+  {
+    "id": "holdout-bindery",
+    "category": "price",
+    "text": "What did the bindery quote per book? Paperback runs from 80 to 110 rupees per copy. Hardcover is between 190 and 240 rupees per copy.",
+    "expected": [
+      {"group": "notes", "text": ["paperback|paperbacks|softcover|soft cover", "80", "110"]},
+      {"group": "notes", "text": ["hardcover|hardcovers|hardback|hard cover", "190", "240"]}
+    ],
+    "wrong": [
+      {"group": "notes", "text": ["paperback|paperbacks|softcover|soft cover", "80", "240", "80 to 240|80 240|80 and 240"]},
+      {"group": "notes", "text": ["hardcover|hardcovers|hardback|hard cover", "110 to 190|110 190|110 and 190"]}
+    ]
+  },
+  {
+    "id": "holdout-canopy",
+    "category": "price",
+    "text": "Canopy ka daily rent kitna hai? Teen se paanch hazaar? Nahi, vendor ne ₹4,000 se ₹6,000 per day bola hai.",
+    "expected": [
+      {"group": "notes", "text": ["canopy|tent|शामियाना|कैनोपी", "4000|4k|chaar hazaar", "6000|6k|chhe hazaar", "daily|day|दिन|रोज़|din"]}
+    ],
+    "wrong": [
+      {"group": "notes", "text": ["canopy|tent|शामियाना|कैनोपी", "3000|3k|teen hazaar|teen se", "5000|5k|paanch hazaar"]}
+    ]
+  },
+  {
+    "id": "holdout-badges",
+    "category": "correction",
+    "text": "Should I order 90 visitor badges? No, don't place an order. We found a box in storage. We now have 120 visitor badges in stock.",
+    "expected": [
+      {"group": "notes", "text": ["120", "badges|passes", "stock|storage|available|inventory|have|on hand"]}
+    ],
+    "wrong": [
+      {"group": "actions", "text": ["order|buy|purchase|procure", "badges|passes", "90"]}
+    ]
+  },
+  {
+    "id": "holdout-bus",
+    "category": "correction",
+    "text": "Shuttle pickup Gate 2 pe hai na? Nahi, Gate 2 band hai. Shuttle ka final pickup Gate 5 pe hai.",
+    "expected": [
+      {"group": "notes", "text": ["shuttle|pickup|pick up|शटल|पिकअप", "gate 5|गेट 5"]}
+    ],
+    "wrong": [
+      {"group": "notes", "text": ["pickup at gate 2|pickup is at gate 2|pickup gate 2|pick up at gate 2|gate 2 pickup|पिकअप गेट 2"]}
+    ]
+  },
+  {
+    "id": "holdout-captioning",
+    "category": "questions",
+    "text": "Does the auditorium support live captions? I don't know yet. Has anyone booked a captioner? No, nobody has. Let's leave the booking on hold.",
+    "expected": [
+      {"group": "questions", "text": ["auditorium|hall|venue", "captions|captioning|subtitles"]}
+    ],
+    "wrong": [
+      {"group": "actions", "text": ["book|hire|reserve|arrange", "captioner|captioning|captions"]},
+      {"group": "notes", "text": ["captioner is booked|captioner has been booked|captioner confirmed|booking confirmed"]}
+    ]
+  },
+  {
+    "id": "holdout-bicycles",
+    "category": "questions",
+    "text": "Rental mein helmet included hai kya? Abhi pata nahi. Aur deposit refundable hai? Uska bhi answer nahi mila.",
+    "expected": [
+      {"group": "questions", "text": ["helmet|helmets|हेलमेट", "included|includes|include|comes with|शामिल|साथ"]},
+      {"group": "questions", "text": ["deposit|security money|डिपॉजिट|जमा", "refundable|refunded|refund|returned|back|वापस|रिफंडेबल"]}
+    ],
+    "wrong": [
+      {"group": "notes", "text": ["helmet included|helmet is included|includes a helmet|helmet comes with|हेलमेट शामिल"]},
+      {"group": "notes", "text": ["deposit refundable|deposit is refundable|deposit will be refunded|डिपॉजिट वापस मिलेगा"]}
+    ]
+  }
+]
