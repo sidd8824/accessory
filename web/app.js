@@ -579,7 +579,13 @@ function renderSaved(expand) {
       ),
     );
     group.append(tools);
-    if (entry.review) group.append(make("p", entry.review, "subtle"));
+    if (entry.review) {
+      // Recompute after confirmation or deletion, including older saved notes.
+      const original = entry.review.replace(/^\d+ items? needs? review across all checks\. /, "");
+      const current = uncertain ? uncertain + (uncertain === 1 ? " item needs" : " items need") +
+        " review across all checks. " : "";
+      group.append(make("p", current + original, "subtle"));
+    }
     for (const kind of kinds) {
       group.append(make("h2", kind));
       for (const item of entry.items.filter((i) => i.kind === kind)) {
@@ -861,14 +867,12 @@ async function processAudio() {
         engine = model + " · " + (result.engine ||
           (items.length && items.every(item => item.title === "Transcript excerpt") ? "Excerpts for review" : "Qwen"));
         if (result.critique) {
-          const { state, flagged, omission, review_count, checks } = result.critique;
+          const { state, flagged, omission, checks } = result.critique;
           review = state === "complete"
             ? "Second model flagged " + flagged + (flagged === 1 ? " item." : " items.") +
               (omission ? " Some details may be missing." : "")
             : state === "too long" ? "This recording exceeded the second model’s review limit."
             : "Second model unavailable. Check the details manually.";
-          if (review_count) review = review_count + (review_count === 1 ? " item needs" : " items need") +
-            " review across all checks. " + review;
           if (checks?.length) review += " " + checks.join(" ");
         }
       } catch (error) {
