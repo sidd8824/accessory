@@ -113,3 +113,80 @@ class SpeechTests(unittest.TestCase):
                 self.assertEqual(notes["actions"][0]["deadline"], expected)
                 self.assertEqual(notes["schedule"][0]["when"], expected)
                 self.assertEqual(notes["actions"][0]["line_ids"], [1,2] if "2pm" in expected else [1])
+
+
+class SelectiveChecks(unittest.TestCase):
+    @staticmethod
+    def line(text, start=0, end=1000):
+        return dict(text=text, start_ms=start, end_ms=end, warnings=[])
+
+    def checked(self, seconds, primary, *secondary):
+        with patch("speech.models", return_value={"turbo": Path("turbo.bin")}), \
+             patch("speech.analyze") as analyze:
+            analyze.side_effect = [dict(segments=primary, duration_ms=seconds*1000, notices=[]),
+                                   *[dict(segments=s) if isinstance(s, list) else s for s in secondary]]
+            result = speech.transcribe_checked(wav(seconds), model="qwen-1.7b", language="mixed",
+                                               speakers=True, preview=False, verify=True)
+        return result, analyze.call_args_list[1:]
+
+    def test_skip_clean(self):
+        report, calls = self.checked(2, [self.line("This is a clean sentence."),
+                                         self.line("We can go now.", 1000, 2000)])
+        self.assertFalse(calls)
+        self.assertNotIn("verification", report)
+        self.assertIn("skipped", report["notices"][0])
+
+    def test_group_context_offsets_and_preserve_both(self):
+        lines = [self.line("Thanks."), self.line("Meet Asha", 3000, 4000),
+                 self.line("at four fifteen pm", 4000, 5000)]
+        result, calls = self.checked(9, lines, [self.line("Meet Usha at 4:15 AM", 750, 2750)])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(speech.samples(calls[0].args[0])), 3500*16)
+        self.assertFalse(calls[0].kwargs["retry"])
+        self.assertEqual(result["verification"]["checked_ids"], [2, 3])
+        other = result["verification"]["segments"][0]
+        self.assertEqual((other["start_ms"], other["end_ms"]), (3000, 5000))
+        self.assertEqual(other["text"], "Meet Usha at 4:15 AM")
+        self.assertEqual(lines[2]["text"], "at four fifteen pm")
+        self.assertTrue(lines[2]["warnings"])
+        self.assertFalse(lines[0]["warnings"])
+
+    def test_disagreement_and_equivalent_forms(self):
+        from audio_checks import compare, priority
+        for a, b, differs in [
+            ("4:15 pm", "4:15 am", True), ("₹9", "₹8", True),
+            ("Billed monthly", "Billed annually", True),
+            ("Asha will send it", "Usha will send it", True),
+            ("Call Dr. Bose", "Call", True), ("Pay $5", "Pay $5 per year", True),
+            ("five rupees monthly", "₹5/month", False),
+            ("four fifteen pm", "4:15 P.M.", False),
+        ]:
+            with self.subTest(a=a, b=b):
+                line = self.line(a)
+                self.assertTrue(priority(line))
+                compare([line], [0], [self.line(b)])
+                self.assertEqual(bool(line["warnings"]), differs)
+
+    def test_partial_failure_empty_and_budget(self):
+        from audio_checks import MAX_CLIPS
+        lines = [self.line("Pay $9", i*4000, i*4000+1000) for i in range(MAX_CLIPS+1)]
+        result, calls = self.checked(4*len(lines), lines, RuntimeError(), [],
+                                     *[[self.line("Pay $9", 750, 1750)] for _ in lines])
+        self.assertEqual(len(calls), MAX_CLIPS)
+        self.assertEqual(len({c.kwargs["deadline"] for c in calls}), 1)
+        self.assertIn("2 of 5", result["notices"][0])
+        self.assertEqual([bool(s["warnings"]) for s in lines], [True, True, False, False, True])
+
+    def test_no_overlap_is_not_coverage(self):
+        report, _ = self.checked(4, [self.line("Call Dr. Shah", 2000, 3000)],
+                                 [self.line("Okay", 0, 500)])
+        self.assertNotIn("verification", report)
+        self.assertIn("0 of 1", report["notices"][0])
+
+    def test_expired_budget_stops_new_clips(self):
+        lines = [self.line("Pay $9"), self.line("Call Dr. Bose", 5000, 6000)]
+        with patch("speech.time.monotonic", side_effect=[0, 1, 1, 40, 40]):
+            report, calls = self.checked(7, lines, [self.line("Pay $9")])
+        self.assertEqual(len(calls), 1)
+        self.assertIn("1 of 2", report["notices"][0])
+        self.assertTrue(lines[1]["warnings"])

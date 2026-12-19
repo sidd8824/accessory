@@ -226,7 +226,7 @@ def diarize(path):
     return [(round(float(a)*1000), round(float(b)*1000), f"Speaker {int(s)+1}") for a,b,s in turns]
 
 
-def analyze(audio, model="default", language="auto", speakers=False, preview=False, *, retry=True):
+def analyze(audio, model="default", language="auto", speakers=False, preview=False, *, retry=True, deadline=None):
     started = time.monotonic()
     pcm = samples(audio)
     if language not in LANGUAGES or model not in ("default", "base", "small", "turbo", *ASR_MODELS):
@@ -236,7 +236,8 @@ def analyze(audio, model="default", language="auto", speakers=False, preview=Fal
     choices = models()
     if model not in choices:
         raise RuntimeError("Selected speech model is unavailable.")
-    deadline = started + (15 if preview else 180)
+    if deadline is None:
+        deadline = started + (15 if preview else 180)
     segments, notices = [], []
     if preview and model in ASR_MODELS:
         model = "base" if "base" in choices else "default"
@@ -288,32 +289,68 @@ def analyze(audio, model="default", language="auto", speakers=False, preview=Fal
             "elapsed_ms": round((time.monotonic()-started)*1000), "duration_ms": len(pcm)//16}
 
 
+def _clip(audio, start, end, duration):
+    if start == 0 and end == duration:
+        return audio
+    out = io.BytesIO()
+    with wave.open(io.BytesIO(audio), "rb") as source, wave.open(out, "wb") as target:
+        source.setpos(start * RATE // 1000)
+        target.setparams(source.getparams())
+        target.writeframes(source.readframes((end - start) * RATE // 1000))
+    return out.getvalue()
+
+
 def transcribe_checked(audio, *, model, language, speakers, preview, verify=False):
-    """Compare final Qwen speech with Turbo, retaining both original readings."""
-    from concurrent.futures import ThreadPoolExecutor
-    from speech_facts import values
-    options = dict(model=model, language=language, speakers=speakers, preview=preview)
-    if not verify or preview or model != "qwen-1.7b" or "turbo" not in models():
-        return analyze(audio, **options)
+    """Recheck selected final Qwen passages locally, keeping original timestamps."""
+    from audio_checks import CHECK_SECONDS, MAX_CLIP_MS, MAX_CLIPS, compare, review_clips
+
     started = time.monotonic()
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        check = pool.submit(analyze, audio, model="turbo", language=language, retry=False)
-        report = analyze(audio, **options)
+    report = analyze(audio, model=model, language=language, speakers=speakers, preview=preview)
+    if not verify or preview or model != "qwen-1.7b":
+        return report
+    lines = report["segments"]
+    duration = report.get("duration_ms", max((s["end_ms"] for s in lines), default=0))
+    groups = review_clips(lines, duration)
+    if not groups:
+        report["notices"].append("Whisper Turbo skipped. No flagged speech to recheck.")
+        return report
+    if "turbo" not in models():
+        report["notices"].append("Whisper Turbo unavailable. No speech rechecked.")
+        return report
+
+    deadline = time.monotonic() + CHECK_SECONDS
+    readings, covered = [], set()
+    attempts = 0
+    for start, end, indices, _ in groups:
+        if attempts >= MAX_CLIPS or time.monotonic() >= deadline:
+            break
+        if not 0 < end - start <= MAX_CLIP_MS:
+            continue
+        attempts += 1
         try:
-            other = check.result()
-            if not other["segments"]:
-                raise RuntimeError()
-        except RuntimeError:
-            report["notices"].append("Whisper Turbo unavailable. Check the transcript manually.")
-        else:
-            report["verification"] = other
-            for line in report["segments"]:
-                overlap = " ".join(s["text"] for s in other["segments"]
-                                   if s["start_ms"] < line["end_ms"] and s["end_ms"] > line["start_ms"])
-                missing = values(line["text"]) - values(overlap)
-                if missing:
-                    line["warnings"].append("Whisper could not confirm " + ", ".join(sorted(missing)))
-                if re.search(r"प्रोफेसर|\b(?:professor|dr|mr|ms)\b|[A-Z]{2,}|\w+\s+will\b", line["text"]):
-                    line["warnings"].append("Check names and terms against the second transcript")
+            other = analyze(_clip(audio, start, end, duration), model="turbo",
+                            language="auto" if language == "mixed" else language,
+                            retry=False, deadline=deadline)
+        except (RuntimeError, ValueError, OSError, wave.Error, subprocess.SubprocessError):
+            continue
+        absolute = [dict(s, start_ms=start+s["start_ms"], end_ms=start+s["end_ms"])
+                    for s in other["segments"]]
+        matched = compare(lines, indices, absolute)
+        if matched:
+            covered.update(matched)
+            readings.extend(absolute)
+
+    targets = {i for _, _, indices, _ in groups for i in indices}
+    for i in targets - covered:
+        lines[i]["warnings"].append("No Whisper Turbo comparison. Review audio manually.")
+    if readings:
+        readings.sort(key=lambda s: s["start_ms"])
+        for i, line in enumerate(readings, 1):
+            line["id"] = i
+        report["verification"] = dict(segments=readings, model="turbo", duration_ms=duration,
+                                      notices=[], checked_ids=[lines[i].get("id", i+1) for i in sorted(covered)])
+    report["notices"].append(
+        f"Whisper Turbo compared {len(covered)} of {len(targets)} selected lines "
+        f"({len(lines)} total). Other lines were not checked.")
     report["elapsed_ms"] = round((time.monotonic()-started)*1000)
     return report
