@@ -81,8 +81,8 @@ def score(case, result):
                 flagged=sum(map(flagged, items)), items=len(items))
 
 
-def validate(cases):
-    assert len({c["id"] for c in cases}) == len({c["text"] for c in cases}) == len(cases) >= 50
+def validate(cases, minimum=50):
+    assert len({c["id"] for c in cases}) == len({c["text"] for c in cases}) == len(cases) >= minimum
     for case in cases:
         assert case["category"] and 0 < len(case["text"]) <= 4000
         for kind in ("expected", "wrong"):
@@ -125,11 +125,18 @@ def main():
     cases = json.loads(FIXTURE.read_text(encoding="utf8"))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-check", action="store_true")
-    parser.add_argument("--category", choices=sorted({c["category"] for c in cases}))
+    holdout = json.loads(FIXTURE.with_name("note_holdout.json").read_text(encoding="utf8"))
+    parser.add_argument("--holdout", action="store_true", help="run the additional bilingual cases")
+    parser.add_argument("--category", choices=sorted({c["category"] for c in cases + holdout}))
     parser.add_argument("--verbose", action="store_true", help="include raw proposals")
     args = parser.parse_args()
+    self_check(cases)
+    validate(holdout, minimum=12)
+    if args.holdout:
+        cases = holdout
+    if args.category and not any(c["category"] == args.category for c in cases):
+        parser.error("category unavailable for this suite")
     if args.self_check:
-        self_check(cases)
         print(f"Offline checks passed for {len(cases)} cases")
         return
     import recording
