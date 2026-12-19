@@ -220,17 +220,25 @@ def extract(lines, questions):
                 found["notes"].append(item)
                 question = ""
                 continue
+            evidence = line.get("task_evidence")
+            scoped = line
+            if (isinstance(evidence, dict) and evidence.get("transcript") == line["text"]
+                    and isinstance(evidence.get("phrases"), list) and phrase in evidence["phrases"]
+                    and len(line.get("warnings", [])) == 1
+                    and re.fullmatch(r"Whisper Turbo and (?:Small|Base) support this reading[.] Check against Qwen[.]",
+                                     str(line["warnings"][0]))):
+                scoped = dict(line, warnings=[])
             phrase = re.sub(r"^(?:yes|haan|हाँ|okay|no),\s*", "", phrase, flags=re.I)
             phrase = re.sub(r"^So (?=[A-Z][\w'-]+ will )", "", phrase)
             if phrase.lower().startswith("but ") and question:
                 phrase = phrase[4:]
             for clause in _clauses(phrase):
-                exact = structured_facts([dict(line, text=clause)], questions)
+                exact = structured_facts([dict(scoped, text=clause)], questions)
                 if exact:
                     for group in found:
                         found[group].extend(exact.get(group, []))
                     continue
-                fact = _simple(clause, line, question, question_line)
+                fact = _simple(clause, scoped, question, question_line)
                 if fact:
                     found[fact[0]].append(fact[1])
                 else:

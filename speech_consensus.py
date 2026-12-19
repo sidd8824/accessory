@@ -110,9 +110,10 @@ def reconcile(lines, turbo, witness, model):
             return localized(turbo, lines, model)
     chosen = witness if model == "small" else turbo
     if (agree(b, c) and b != a and len(a) >= 8
+            and not any(re.search(r"[-+−–—/<>≈]", value) for value in (original, text(turbo), other))
             and SequenceMatcher(None, a, b).ratio() >= .63
             and Counter(w for w in a if w.isdigit() or w in "₹$£€%") <= Counter(b)
-            and Counter(safeguards(a)) <= Counter(safeguards(b))
+            and safeguards(a) == safeguards(b)
             and text(chosen).count("?") >= original.count("?")
             and (text(chosen).count("?") > original.count("?") or re.search(r"[\u0900-\u097f]", original))):
         return localized(chosen, lines, model)
@@ -158,7 +159,30 @@ def localized(chosen, lines, model):
             warnings.append(f"Whisper Turbo and {model.title()} support this reading. Check against Qwen.")
         elif warnings == [NUMBER_WARNING]:
             warnings.clear()
-        proposed.append(dict(segment, warnings=warnings))
+        item = dict(segment, warnings=warnings)
+        # Retain one real timestamp for a multi-sentence segment. A disputed
+        # neighbour need not invalidate an exact, independently heard task.
+        if not same and len(warnings) == 1:
+            parts = re.split(r"(?<=[.!?])\s+", segment["text"])
+            supported = []
+            for part in parts if len(parts) > 1 else []:
+                if not re.fullmatch(r"[A-Z][a-z]+ will [a-zA-Z ]{5,100}\.", part):
+                    continue
+                for line in overlaps:
+                    if any(not w.startswith("Readings differ.") for w in line.get("warnings", [])):
+                        continue
+                    phrases = re.split(r"(?<=[.!?])\s+", line["text"])
+                    # A weekday at the start may finish the preceding task.
+                    if proposed and re.search(r" by (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\.$",
+                                              proposed[-1]["text"]):
+                        day = proposed[-1]["text"].split()[-1][:-1]
+                        phrases[0] = phrases[0].removeprefix(day + ", ")
+                    if part in phrases:
+                        supported.append(part)
+                        break
+            if supported:
+                item["task_evidence"] = dict(transcript=segment["text"], phrases=supported)
+        proposed.append(item)
     return proposed
 
 

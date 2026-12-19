@@ -68,3 +68,21 @@ class ConsensusTests(unittest.TestCase):
             source[0]["warnings"] = [NUMBER_WARNING]
             compare(source,[0],other)
             self.assertEqual(bool(source[0]["warnings"]), expected, first)
+
+    def test_supported_task_scoped_to_unedited_sentence(self):
+        from speech_consensus import localized
+        from conversation import extract
+        source = self.line("Mira will only work on logo. John will handle backend by Monday.")
+        other = self.line("Mira will only work on logo. Joan will handle backend by Monday.")
+        proposed = localized(other, source, "small")
+        tasks = extract(proposed, True)[0]["actions"]
+        self.assertFalse(tasks[0].get("uncertain"))
+        self.assertTrue(tasks[1].get("uncertain"))
+        proposed[0]["text"] += " Thanks."
+        self.assertTrue(extract(proposed, True)[0]["actions"][0]["uncertain"])
+
+    def test_no_signed_or_negation_override(self):
+        for first, second in [("-₹500", "₹500"), ("send", "not send")]:
+            source = self.line(f"When is the meeting. We will {first} the file by Monday.")
+            other = self.line(f"When is the meeting? We will {second} the file by Monday.")
+            self.assertFalse(reconcile(source, other, other, "base"))
