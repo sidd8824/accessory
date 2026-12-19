@@ -133,10 +133,23 @@ async function request(path, options) {
 }
 
 async function decode(blob) {
+  // Preserve Wingman's own mono PCM exports exactly when replaying a diagnostic WAV.
+  const data = await blob.arrayBuffer();
+  const header = new DataView(data);
+  if (data.byteLength > 44 && data.byteLength <= 9600044 && data.byteLength % 2 === 0 &&
+      header.getUint32(0) === 0x52494646 && header.getUint32(8) === 0x57415645 &&
+      header.getUint32(12) === 0x666d7420 && header.getUint32(16, true) === 16 &&
+      header.getUint16(20, true) === 1 && header.getUint16(22, true) === 1 &&
+      header.getUint32(24, true) === 16000 && header.getUint16(34, true) === 16 &&
+      header.getUint32(36) === 0x64617461 && header.getUint32(40, true) === data.byteLength - 44) {
+    const samples = new Float32Array((data.byteLength - 44) / 2);
+    for (let i = 0; i < samples.length; i++) samples[i] = header.getInt16(44 + i * 2, true) / 32768;
+    return samples;
+  }
   const context = new AudioContext();
   let audio;
   try {
-    audio = await context.decodeAudioData(await blob.arrayBuffer());
+    audio = await context.decodeAudioData(data);
   } finally {
     await context.close();
   }
@@ -172,7 +185,7 @@ function wav(pcm) {
   view.setUint16(34, 16, true);
   view.setUint32(40, pcm.length * 2, true);
   pcm.forEach((value, i) =>
-    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, value)) * (value < 0 ? 32768 : 32767), true),
+    view.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, Math.round(value * 32768))), true),
   );
   return new Blob([buffer], { type: "audio/wav" });
 }
