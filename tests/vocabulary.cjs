@@ -23,6 +23,7 @@ const { chromium } = require("playwright-core");
     });
     const close = () => page.evaluate(() => document.querySelector("#preferences").close());
     const pairs = () => page.evaluate(() => WM.get("termPairs", []));
+    const terms = () => page.evaluate(() => WM.get("vocabulary", []));
     const edit = ["Call Sarma tomorrow.", "Call Sharma tomorrow."];
     async function review(changes = [edit], action = "accept") {
       await page.evaluate(changes => {
@@ -54,20 +55,24 @@ const { chromium } = require("playwright-core");
     await review([edit], "cancel");
     assert.equal(await finish(), null);
     assert.deepEqual(await pairs(), []);
-    await review([edit, edit, ["Pay १२", "Pay १३"], ["two", "three"], ["ID42", "ID43"],
+    assert.deepEqual(await terms(), []);
+    await review([edit, ["Call Sarma tomorrow.", "Call Sarna tomorrow."]]);
+    await finish();
+    assert.deepEqual(await terms(), []);
+    await review([edit, ["Pay १२", "Pay १३"], ["two", "three"], ["ID42", "ID43"],
       ["Pay Rahul", "Pay Priya"], ["Friday", "Sunday"], ["no", "yes"], ["Replace this sentence", "Completely different text"], ["Mary", "Mary Jane"], ["明天去北京", "明天去上海"]]);
     await finish();
-    assert.deepEqual(await pairs(), [["Sarma", "Sharma", 1]]);
+    assert.deepEqual(await terms(), [["Sarma", "Sharma", "auto"]]);
     await page.reload();
     await page.evaluate(() => WM.update({ private: true }));
     await review();
     await finish();
-    assert.deepEqual(await pairs(), [["Sarma", "Sharma", 1]]);
+    assert.deepEqual(await terms(), [["Sarma", "Sharma", "auto"]]);
     await page.evaluate(() => WM.update({ private: false }));
-    await review([edit, ["Ask Divya", "Ask Divia"]]);
+    await review([["Ask Divya", "Ask Divia"]]);
     assert.equal(await page.locator("#term-review").count(), 0);
-    assert.equal((await finish())[0].text, edit[1]);
-    assert.deepEqual(await pairs(), [["Divya", "Divia", 1]]);
+    assert.equal((await finish())[0].text, "Ask Divia");
+    assert.equal((await terms()).length, 2);
     assert.equal(await page.evaluate(() => SpeechPilot.suggestions("Sarma!")[0].saved), "Sharma");
     async function learned(text, expected, undo = false, discard = false) {
       await page.evaluate(text => {
@@ -98,12 +103,10 @@ const { chromium } = require("playwright-core");
     await page.evaluate(() => WM.update({private:false}));
     await review([["प्रोफेसर सरमा", "प्रोफेसर Sharma"]]);
     await finish();
-    await review([["प्रोफेसर सरमा", "प्रोफेसर Sharma"]]);
-    await finish();
     await learned("प्रोफेसर सरमा", "प्रोफेसर Sharma", true);
     await learned("प्रोफेसर सरमा", "प्रोफेसर सरमा");
     await settings();
-    await page.click("#pending-terms button:text('Forget')");
+    await page.click("#terms button:text('Divya')");
     assert.deepEqual(await pairs(), []);
     await page.fill("#heard-term", "सर्मा");
     await page.fill("#saved-term", "Sharma");
@@ -111,11 +114,12 @@ const { chromium } = require("playwright-core");
     await close();
     await review([["Call Jo", "Call Joe"]]);
     await finish();
-    assert.equal((await pairs()).length, 1);
+    assert.equal((await terms()).length, 3);
     await settings();
     await page.uncheck("#learn-terms");
     assert.deepEqual(await pairs(), []);
-    assert.equal(await page.locator("#terms button").count(), 2);
+    assert.equal(await page.locator("#terms button").count(), 3);
+    assert.equal(await page.evaluate(() => SpeechPilot.suggestions("Jo").length), 0);
     await page.click("#terms button:text('Sarma')");
     assert.equal(await page.evaluate(() => SpeechPilot.suggestions("Sarma").length), 0);
     assert.equal(await page.evaluate(() => SpeechPilot.suggestions("सर्मा").length), 1);

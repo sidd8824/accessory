@@ -66,24 +66,16 @@ window.SpeechPilot = (() => {
       const pair = correction(lines[i].text, field.value) || correction(baseline, field.value);
       if (!pair) return;
       const [heard, saved] = pair, key = heard.toLowerCase();
-      // A review counts once. Conflicting edits in one review teach nothing.
+      // Conflicting spellings within one review are ambiguous.
       edits.set(key, edits.has(key) && edits.get(key)?.[1] !== saved ? null : pair);
     });
-    if (!edits.size) return;
-    let pairs = pending();
     for (const [key, pair] of edits) {
-      const previous = pairs.filter(([h]) => h.toLowerCase() === key);
-      pairs = pairs.filter(([h]) => h.toLowerCase() !== key);
       if (!pair) continue;
       const [heard, saved] = pair;
       const known = vocabulary().find(([h]) => h.toLowerCase() === key);
-      if (known && known[2] !== "auto") continue;
-      if (known && known[1] === saved) continue;
-      if (known) removeTerm(known[0]);
-      if (previous.length === 1 && previous[0][1] === saved && saveTerm(heard, saved, "auto")) continue;
-      pairs.push([heard, saved, 1]);
+      if (known && (known[2] !== "auto" || known[1] === saved)) continue;
+      saveTerm(heard, saved, "auto");
     }
-    WM.set("termPairs", pairs.slice(-50));
   }
   function removeTerm(heard) {
     if (!WM.prefs().private) WM.set("vocabulary", vocabulary().filter(([h]) => h !== heard));
@@ -98,7 +90,7 @@ window.SpeechPilot = (() => {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "btn";
-      button.textContent = heard + " → " + saved + " · Seen once · Forget";
+      button.textContent = heard + " → " + saved + " · Previous edit · Forget";
       button.onclick = () => { forget(heard, saved); drawTerms(); };
       list.append(button);
     }
@@ -158,6 +150,14 @@ window.SpeechPilot = (() => {
     } catch { /* Storage can be blocked. */ }
   }
   function configure(status) {
+    // Carry forward unambiguous, previously accepted single edits on upgrade.
+    const legacy = pending();
+    for (const [heard, saved] of legacy) {
+      const key = heard.toLowerCase();
+      if (legacy.filter(([h]) => h.toLowerCase() === key).length !== 1 ||
+          vocabulary().some(([h]) => h.toLowerCase() === key) || !correction(heard, saved)) continue;
+      if (!saveTerm(heard, saved, "auto")) break;
+    }
     state = status;
     const choices = Object.entries(status.models || {});
     const select = by("speech-model");
