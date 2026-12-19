@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import threading
+import select
 import sys
 from tempfile import TemporaryDirectory
 import time
@@ -140,14 +142,50 @@ def recognize(path, model, language, offset, duration, deadline, preview=False):
     raise RuntimeError("Local Whisper failed. Try a shorter clip or a different model.")
 
 
+_worker_lock = threading.Lock()
+_worker = None
+
+
+def _decode_qwen(path, model, language):
+    global _worker
+    args = [str(ASR / "env/bin/python"), "-I", str(Path(__file__).with_name("asr_worker.py")), str(model)]
+    env = {**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
+    if model != ASR_MODELS["qwen-1.7b"]:
+        return subprocess.run(args + [str(path), language], capture_output=True,
+                              timeout=150, check=True, env=env).stdout
+    if not _worker_lock.acquire(timeout=5):
+        raise RuntimeError("Speech engine busy. Retry after the current recording.")
+    try:
+        for attempt in range(2):
+            if _worker is None or _worker.poll() is not None:
+                if _worker:
+                    _worker.stdin.close()
+                    _worker.stdout.close()
+                _worker = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                           stderr=subprocess.DEVNULL, env=env)
+            try:
+                _worker.stdin.write((json.dumps([str(path), language]) + "\n").encode())
+                _worker.stdin.flush()
+                if not select.select([_worker.stdout], [], [], 150)[0]:
+                    _worker.kill()
+                    _worker.wait()
+                    raise TimeoutError()
+                line = _worker.stdout.readline()
+                if line:
+                    return line
+            except BrokenPipeError:
+                pass
+            _worker.wait(timeout=2)
+        raise OSError("Speech worker stopped")
+    finally:
+        _worker_lock.release()
+
+
 def recognize_qwen(path, model, language, duration):
     try:
-        result = subprocess.run(
-            [str(ASR / "env/bin/python"), "-I", str(Path(__file__).with_name("asr_worker.py")),
-             str(model), str(path), language], capture_output=True, timeout=150, check=True,
-            env={**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"})
+        output = _decode_qwen(path, model, language)
         lines = []
-        for part in json.loads(result.stdout):
+        for part in json.loads(output):
             text = part["text"].strip()
             if not text:
                 continue

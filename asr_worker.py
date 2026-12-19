@@ -20,12 +20,8 @@ def spans(samples):
     yield start, len(samples)
 
 
-if __name__ == "__main__":
+def transcribe(decoder, audio, language):
     import numpy as np
-    from mlx_audio.stt.utils import load_model
-
-    model, audio, language = sys.argv[1:]
-    decoder = load_model(model)
     with wave.open(audio) as source:
         pcm = np.frombuffer(source.readframes(source.getnframes()), dtype="<i2").astype(np.float32)
     segments = []
@@ -36,4 +32,20 @@ if __name__ == "__main__":
         )
         for part in result.segments:
             segments.append(dict(part, start=part["start"] + start/16000, end=part["end"] + start/16000))
-    print(json.dumps(segments))
+    return segments
+
+
+if __name__ == "__main__":
+    import select
+    from mlx_audio.stt.utils import load_model
+
+    decoder = load_model(sys.argv[1])
+    if len(sys.argv) == 4:
+        print(json.dumps(transcribe(decoder, *sys.argv[2:])))
+    else:
+        # Keep weights warm briefly. EOF from a stopped server also releases the worker.
+        while select.select([sys.stdin], [], [], 90)[0]:
+            request = sys.stdin.readline()
+            if not request:
+                break
+            print(json.dumps(transcribe(decoder, *json.loads(request))), flush=True)
