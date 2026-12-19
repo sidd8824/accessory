@@ -106,6 +106,9 @@ def reconcile(lines, turbo, witness, model):
             for index in (i-1, i):
                 proposals[index]["warnings"].append("Possible missing speech. Verify the amount and preceding deadline.")
             return proposals
+        aligned = align_tasks(lines, turbo, witness, model)
+        if aligned:
+            return aligned
         first, second = canonical(text(turbo)), canonical(other)
         if (first == second and safeguards(a) == safeguards(b)
                 and SequenceMatcher(None, canonical(original).split(), first.split()).ratio() >= .82
@@ -276,3 +279,54 @@ def verify_context(candidates, context):
             line["warnings"].clear()
             changed = True
     return changed
+
+
+# A continuous primary reading can miss a leading task during overlap. Match
+# every other sentence in order and allow only a disputed owner or one lost task.
+_TASK = re.compile(r"([A-Z][a-z]+(?: [A-Z][a-z]+)?) (will (?:submit|review|prepare|finish|complete|test|"
+                   r"check|deliver|design) [a-z ]{2,70} by (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday))[.]")
+
+
+def align_tasks(lines, turbo, witness, model):
+    from conversation import BOUNDARY
+    if any(w != NUMBER_WARNING and not w.startswith("Readings differ.") for w in lines[0].get("warnings", [])):
+        return
+    primary = BOUNDARY.split(lines[0]["text"].strip())
+    gap = len(turbo) - len(primary)
+    if gap not in (0, 1) or len(primary) < 3:
+        return
+    proposed = localized(turbo, lines, model)
+    changed = False
+    for index, part in enumerate(proposed):
+        task = _TASK.fullmatch(part["text"])
+        if index < gap:
+            if not task or not _TASK.fullmatch(primary[0]):
+                return
+        else:
+            phrase = primary[index-gap]
+            if (canonical(phrase) == canonical(part["text"]) and phrase.endswith("?") == part["text"].endswith("?")):
+                continue
+            old = _TASK.fullmatch(phrase)
+            if not task or not old or old[2] != task[2]:
+                return
+            if " " in task[1] and " " not in old[1]:
+                # A split name may be an artifact. Keep the primary spelling.
+                part["text"] = phrase
+                part["warnings"] = [f"Check name. Qwen heard {old[1]}, Whisper heard {task[1]}."]
+                continue
+        if re.search(r"\b(?:not|never|unless|if|and|or|before|after|except|cancel|instead)\b", task[2]):
+            return
+        # Require a second, overlapping reading of the complete task. A
+        # comma followed by a weekday may be a joined response to a question.
+        if not any(w["start_ms"] < part["end_ms"] and w["end_ms"] > part["start_ms"]
+                   and (w["text"] == part["text"] or
+                        (index+2 < len(turbo) and turbo[index+1]["text"].endswith("?")
+                         and w["text"].startswith(part["text"][:-1] + ", ")
+                         and canonical(w["text"].split(", ", 1)[1]) == canonical(turbo[index+2]["text"])))
+                   for w in witness):
+            return
+        part["warnings"] = ["Possible missing task. Check the owner and deadline." if index < gap else
+                            f"Check owner. Qwen heard {old[1]}, two Whisper models heard {task[1]}."]
+        changed = True
+    if changed:
+        return proposed

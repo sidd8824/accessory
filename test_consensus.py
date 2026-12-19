@@ -108,3 +108,23 @@ class ConsensusTests(unittest.TestCase):
         self.assertFalse(source[0]["warnings"])
         source[0]["warnings"] = ["Weak speech recognition"]
         self.assertFalse(context_candidates(source, witness, True))
+
+    def test_missing_leading_task_needs_two_readings_and_exact_tail(self):
+        phrases = ["Ada will prepare reports by Thursday.", "Mira will submit slides by Friday.",
+                   "When is the meeting?", "Tuesday at 9:30 am."]
+        other = [self.line(s)[0] for s in phrases]
+        source = self.line(" ".join(phrases[1:]))
+        result = reconcile(source, other, other, "small")
+        self.assertIn("Possible missing task", str(result[0]["warnings"]))
+        self.assertFalse(result[2]["warnings"])
+        self.assertFalse(reconcile(source, other, other[1:], "small"))
+        source[0]["text"] = source[0]["text"].replace("Friday", "Monday")
+        self.assertFalse(reconcile(source, other, other, "small"))
+
+    def test_aligned_tasks_keep_single_name_and_mark_disputed_owner(self):
+        other = [self.line(s)[0] for s in ["Nick Hall will review notes by Monday.",
+                 "Maya will check drawings by Tuesday.", "When is lunch?", "Friday at noon."]]
+        source = self.line("Nikhil will review notes by Monday. Maria will check drawings by Tuesday. When is lunch? Friday at noon.")
+        result = reconcile(source, other, other, "small")
+        self.assertTrue(result[0]["text"].startswith("Nikhil "))
+        self.assertIn("Maria", str(result[1]["warnings"]))
