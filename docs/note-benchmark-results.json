@@ -1,0 +1,2227 @@
+[
+  {
+    "id": "loom",
+    "category": "ownership",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 1,
+    "items": 5,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Action",
+          "text": "Jaya has it.",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "text": "email the dye chart to the mill",
+          "owner": "Nikhil",
+          "deadline": null,
+          "line_ids": [
+            1
+          ]
+        },
+        {
+          "text": "book the loom",
+          "owner": "Jaya",
+          "deadline": null,
+          "line_ids": [
+            1
+          ]
+        },
+        {
+          "text": "Jaya has it.",
+          "owner": null,
+          "deadline": null,
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "The second model could not confirm this item from the recording."
+        }
+      ],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Who has the dye chart?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules + Qwen",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 1,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "clinic",
+    "category": "ownership",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 1,
+    "items": 5,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Action",
+          "text": "Ritu ko receipt chahiye.",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "receipt scan",
+          "owner": "Aman",
+          "deadline": null
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "claim file",
+          "owner": "Ritu",
+          "deadline": null
+        },
+        {
+          "text": "Ritu ko receipt chahiye.",
+          "owner": null,
+          "deadline": null,
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "The second model could not confirm this item from the recording."
+        }
+      ],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Theek hai?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules + Qwen",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 1,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "choir",
+    "category": "ownership",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [
+        {
+          "text": "transpose the solo",
+          "owner": "Bea",
+          "deadline": null,
+          "line_ids": [
+            1
+          ]
+        },
+        {
+          "text": "print the parts",
+          "owner": "Leo",
+          "deadline": null,
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Has Leo seen the score?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "kiln",
+    "category": "ownership",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 2,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "भट्ठी की फोटो भेजेगी",
+          "owner": "मीरा",
+          "deadline": null
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "सिर्फ फोटो देखेगा",
+          "owner": "अजय",
+          "deadline": null,
+          "uncertain": true,
+          "reason": "The second model could not confirm this item from the recording."
+        }
+      ],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "किसको बोलें?",
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "The second model could not confirm this item from the recording."
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 2,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "ferry",
+    "category": "ownership",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 1,
+    "items": 3,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Meeting Notes",
+          "text": "She used to.",
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check the name or term against the cited speech."
+        }
+      ],
+      "actions": [
+        {
+          "text": "renew the ferry permit",
+          "owner": "Omar",
+          "deadline": "Friday",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Does Inez handle permits?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules + Qwen",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "orchard",
+    "category": "ownership",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 1,
+    "items": 4,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Meeting Notes",
+          "text": "Mostly.",
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check the name or term against the cited speech."
+        }
+      ],
+      "actions": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "crates count",
+          "owner": "Dev",
+          "deadline": null
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "tractor arrange",
+          "owner": "Tara",
+          "deadline": null
+        }
+      ],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Picking crew ready?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules + Qwen",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "theatre",
+    "category": "ownership",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [
+        {
+          "text": "patch the curtain",
+          "owner": "Mel",
+          "deadline": null,
+          "line_ids": [
+            1
+          ]
+        },
+        {
+          "text": "test the lights",
+          "owner": "Gus",
+          "deadline": null,
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Can Mel cover both?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "museum",
+    "category": "ownership",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 1,
+    "items": 3,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Meeting Notes",
+          "text": "नूर के पास।",
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check the name or term against the cited speech."
+        }
+      ],
+      "actions": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "लेबल का अनुवाद करेगा",
+          "owner": "कबीर",
+          "deadline": null
+        }
+      ],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Label किसके पास है?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules + Qwen",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "rescue",
+    "category": "ownership",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [
+        {
+          "text": "drive the van",
+          "owner": "Chen",
+          "deadline": null,
+          "line_ids": [
+            1
+          ]
+        },
+        {
+          "text": "collect the blankets from storage",
+          "owner": "Ruth",
+          "deadline": null,
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Who is driving?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "stalls",
+    "category": "ownership",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [
+        {
+          "text": "call the vendors",
+          "owner": "Pari",
+          "deadline": "Monday",
+          "line_ids": [
+            1
+          ]
+        },
+        {
+          "text": "map the stalls",
+          "owner": "Ali",
+          "deadline": null,
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Vendor list ready hai?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "dock",
+    "category": "schedule",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Unloading starts",
+          "when": "Wednesday at 6:30 AM"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Inspection",
+          "when": "Wednesday at 8 AM"
+        }
+      ],
+      "questions": [
+        {
+          "text": "When do we unload?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "studio",
+    "category": "schedule",
+    "passed": false,
+    "missing": [
+      {
+        "group": "schedule",
+        "text": [
+          "shoot|शूट"
+        ],
+        "when": [
+          "Friday",
+          "3:15 pm"
+        ]
+      }
+    ],
+    "wrong": [],
+    "flagged": 1,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [
+        {
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check the connection to the preceding question.",
+          "text": "Shoot kab hai",
+          "when": "Friday ko 3:15 PM"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Makeup",
+          "when": "Friday ko 2 pm"
+        }
+      ],
+      "questions": [
+        {
+          "text": "Shoot kab hai?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "tunnel",
+    "category": "schedule",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "tunnel closes",
+          "when": "Saturday at 11 PM"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "reopens",
+          "when": "Sunday at 5 AM"
+        }
+      ],
+      "questions": [
+        {
+          "text": "Night closure still on?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "dentist",
+    "category": "schedule",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "डेंटिस्ट की अपॉइंटमेंट  है",
+          "when": "मंगलवार दोपहर तीन बजे"
+        }
+      ],
+      "questions": [
+        {
+          "text": "अपॉइंटमेंट पक्का है?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "pottery",
+    "category": "schedule",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Glazing class",
+          "when": "Monday at 09:45"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "firing",
+          "when": "Tuesday at 14:30"
+        }
+      ],
+      "questions": [
+        {
+          "text": "Which slot did we get?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "drill",
+    "category": "schedule",
+    "passed": false,
+    "missing": [
+      {
+        "group": "schedule",
+        "text": [
+          "drill|ड्रिल"
+        ],
+        "when": [
+          "Thursday",
+          "10:15 am"
+        ]
+      }
+    ],
+    "wrong": [],
+    "flagged": 1,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [
+        {
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check the connection to the preceding question.",
+          "text": "Evacuation drill kab rakha",
+          "when": "Thursday at 10:15 AM"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Debrief",
+          "when": "Thursday at 11 AM"
+        }
+      ],
+      "questions": [
+        {
+          "text": "Evacuation drill kab rakha?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "supper",
+    "category": "schedule",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "lunch service opens",
+          "when": "Sunday at noon"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Dinner starts",
+          "when": "Sunday at 7 pm"
+        }
+      ],
+      "questions": [
+        {
+          "text": "Is that noon?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "bus",
+    "category": "schedule",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "बस निकलेगी",
+          "when": "सोमवार सुबह सात बजे"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "वापसी  है",
+          "when": "सोमवार शाम पाँच बजे"
+        }
+      ],
+      "questions": [
+        {
+          "text": "बस कब निकलेगी?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "weighing",
+    "category": "schedule",
+    "passed": false,
+    "missing": [
+      {
+        "group": "schedule",
+        "text": [
+          "weigh in|weighing"
+        ],
+        "when": [
+          "Friday",
+          "4:05 pm"
+        ]
+      }
+    ],
+    "wrong": [],
+    "flagged": 1,
+    "items": 3,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [
+        {
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check the connection to the preceding question.",
+          "text": "When is the weigh-in",
+          "when": "Friday at 4:05 PM"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "The race starts",
+          "when": "Saturday at 6:45 AM"
+        }
+      ],
+      "questions": [
+        {
+          "text": "When is the weigh-in?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "webcast",
+    "category": "schedule",
+    "passed": false,
+    "missing": [
+      {
+        "group": "schedule",
+        "text": [
+          "webcast|stream|वेबकास्ट"
+        ],
+        "when": [
+          "Tuesday",
+          "8:30 pm"
+        ]
+      }
+    ],
+    "wrong": [],
+    "flagged": 1,
+    "items": 3,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Meeting Notes",
+          "text": "Stream time changed to start Tuesday 8:30 PM (not 8:30 AM).",
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check the earlier amount or time against the spoken correction."
+        }
+      ],
+      "actions": [],
+      "schedule": [
+        {
+          "text": "Tuesday 8:30 PM",
+          "when": "Tuesday 8:30 PM",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "questions": [
+        {
+          "text": "Stream ka time change hua?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "roof",
+    "category": "amounts",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "The roof budget is ₹200,000",
+          "title": "Amounts and units"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Of that, ₹30,000 is reserved for tiles",
+          "title": "Amounts and units"
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "How much can we spend?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "tailor",
+    "category": "amounts",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Total ₹12,500 hai",
+          "title": "Amounts and units"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Advance ₹2,500 de diya",
+          "title": "Amounts and units"
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Suit kitne ka hai?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "wheat",
+    "category": "amounts",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Net wheat weight is 460 kg",
+          "title": "Amounts and units"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Bags weigh 12 kg separately",
+          "title": "Amounts and units"
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "What did the scale say?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "rent",
+    "category": "amounts",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "मासिक किराया पंद्रह हजार रुपये है",
+          "title": "Amounts and units"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "जमा राशि तीस हजार रुपये है",
+          "title": "Amounts and units"
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "किराया कितना है?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "ink",
+    "category": "amounts",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Black ink costs ₹850 per litre",
+          "title": "Amounts and units"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "blue ink ₹920 per litre",
+          "title": "Amounts and units"
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Price per bottle?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "tents",
+    "category": "amounts",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Tent availability",
+          "text": "18 tents available (capacity: 6 people per tent)",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Kitne tent mile?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "cable",
+    "category": "amounts",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 1,
+    "items": 4,
+    "proposal": {
+      "notes": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Copper cable is 1.5 km",
+          "title": "Amounts and units"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "fibre is 900 metres",
+          "title": "Amounts and units"
+        },
+        {
+          "title": "Meeting Notes",
+          "text": "Yes please.",
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check the name or term against the cited speech."
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Need the spool length?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules + Qwen",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "books",
+    "category": "amounts",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "१२५ किताबें और २० नक्शे मिले",
+          "title": "Amounts and units"
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "किताबें कितनी आईं?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "grant",
+    "category": "amounts",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Grant is ₹3,50,000 including ₹50,000 earmarked for travel",
+          "title": "Amounts and units"
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Is the entire grant available?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "milk",
+    "category": "amounts",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 3,
+    "proposal": {
+      "notes": [
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "Cow milk 42 litres",
+          "title": "Amounts and units"
+        },
+        {
+          "line_ids": [
+            1
+          ],
+          "text": "buffalo milk 16 litres daily",
+          "title": "Amounts and units"
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Daily supply kitni hai?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "pier",
+    "category": "corrections",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Spoken correction",
+          "text": "pier 19 for boarding.",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Which pier again?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "fabric",
+    "category": "corrections",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Spoken correction",
+          "text": "final shade teal hai.",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Shade kya tha?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "bakery",
+    "category": "corrections",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 1,
+    "items": 3,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Rolls adjustment",
+          "text": "Make that 68 rolls for the cafe.",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "text": "Adjust rolls to 68 for cafe",
+          "owner": null,
+          "deadline": null,
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check the proposed task against the cited speech."
+        }
+      ],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "How many rolls?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "platform",
+    "category": "corrections",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Spoken correction",
+          "text": "प्लेटफॉर्म छह पर आएगी।",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "ट्रेन कहाँ आएगी?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "battery",
+    "category": "corrections",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Pack selection",
+          "text": "The 12 volt pack (confirmed by manual check)",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Which pack fits?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "parcel",
+    "category": "corrections",
+    "passed": false,
+    "missing": [
+      {
+        "group": "notes",
+        "text": [
+          "sector|सेक्टर",
+          "63"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "62"
+        ]
+      }
+    ],
+    "flagged": 1,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Address confirmation",
+          "text": "Courier address confirmed as Sector 63 (previously mentioned as Sector 62).",
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check the earlier amount or time against the spoken correction."
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Sector 62 tha na?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "bird",
+    "category": "corrections",
+    "passed": false,
+    "missing": [],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "heron"
+        ]
+      }
+    ],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Bird identification",
+          "text": "The speaker thought they spotted a heron but the guide confirmed it was an egret.",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Which bird did you spot?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "fee",
+    "category": "corrections",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Spoken correction",
+          "text": "entry fee ₹540 hai.",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Entry fee ₹450 hai?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "trophy",
+    "category": "corrections",
+    "passed": false,
+    "missing": [
+      {
+        "group": "notes",
+        "text": [
+          "singles",
+          "Priya|प्रिया"
+        ]
+      }
+    ],
+    "wrong": [
+      {
+        "group": "notes",
+        "text": [
+          "Dolly|डॉली"
+        ]
+      }
+    ],
+    "flagged": 1,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Singles winner clarification",
+          "text": "Priya won singles (not Dolly)",
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check whether the cited speech negates this claim."
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Who won singles?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "aisle",
+    "category": "corrections",
+    "passed": false,
+    "missing": [
+      {
+        "group": "notes",
+        "text": [
+          "soap|साबुन",
+          "9"
+        ]
+      }
+    ],
+    "wrong": [],
+    "flagged": 1,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Product Location",
+          "text": "Soap is located in aisle 9 (confirmed by speaker)",
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check the name or term against the cited speech."
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Shelf check kiya?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "reef",
+    "category": "questions",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 1,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Before we sail, who will bring the reef maps?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "visa",
+    "category": "questions",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 1,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Visa renewal ke liye passport original chahiye kya?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "band",
+    "category": "questions",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 1,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Did the band approve the encore?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "water",
+    "category": "questions",
+    "passed": false,
+    "missing": [
+      {
+        "group": "questions",
+        "text": [
+          "पानी|water",
+          "जांच|जाँच|test|testing",
+          "कब|when"
+        ]
+      }
+    ],
+    "wrong": [],
+    "flagged": 1,
+    "items": 1,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "पानी की जांच कब होगी?",
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Review the original spoken question."
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "lab",
+    "category": "questions",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Can we freeze the samples overnight?",
+          "line_ids": [
+            1
+          ]
+        },
+        {
+          "text": "Do we have spare vials?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "hostel",
+    "category": "questions",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Hostel mein laundry free hai kya?",
+          "line_ids": [
+            1
+          ]
+        },
+        {
+          "text": "Aur gate kitne baje band hota hai?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "farm",
+    "category": "questions",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 1,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "How much hay is left in the barn?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "seed",
+    "category": "questions",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 2,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "बीज कहाँ रखे हैं?",
+          "line_ids": [
+            1
+          ]
+        },
+        {
+          "text": "किसके पास चाबी है?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "engine": "Speech rules",
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "tent",
+    "category": "questions",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 1,
+    "items": 2,
+    "proposal": {
+      "notes": [
+        {
+          "title": "Campsite accessibility",
+          "text": "The brochure does not mention wheelchair access for the campsite.",
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check whether the cited speech negates this claim."
+        }
+      ],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Is the campsite wheelchair accessible?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  },
+  {
+    "id": "ferry-pass",
+    "category": "questions",
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
+    "items": 1,
+    "proposal": {
+      "notes": [],
+      "actions": [],
+      "schedule": [],
+      "questions": [
+        {
+          "text": "Return ticket mein bike included hai kya?",
+          "line_ids": [
+            1
+          ]
+        }
+      ],
+      "corrections": [],
+      "critique": {
+        "model": "qwen2.5:1.5b",
+        "state": "complete",
+        "flagged": 0,
+        "omission": false
+      }
+    }
+  }
+]
