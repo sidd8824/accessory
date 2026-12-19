@@ -13,6 +13,8 @@ from tempfile import TemporaryDirectory
 import time
 import wave
 
+from audio_checks import NUMBER_WARNING
+
 RATE = 16000
 CACHE = Path.home() / ".cache/wingman"
 LANGUAGES = ("auto", "mixed", "hi", "en", "bn", "ta", "te", "mr", "gu", "ur",
@@ -300,7 +302,7 @@ def _annotate(segments, mixed):
         if mixed and re.search(r"[\u0600-\u06ff]{3}", line["text"]):
             line["warnings"].append("Check detected script for mixed speech")
         if re.search(r"\d[\d,]*|हजार|हज़ार|लाख|बजे|thousand|lakh|rupees", line["text"], re.I):
-            line["warnings"].append("Verify numbers and times against audio")
+            line["warnings"].append(NUMBER_WARNING)
 
 
 def _batch_recheck(audio, groups, duration, model, language, deadline):
@@ -406,6 +408,6 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
                                       notices=[], checked_ids=[lines[i].get("id", i+1) for i in sorted(covered)])
     report["notices"].append(
         f"Whisper Turbo compared {len(covered)} of {len(targets)} selected lines "
-        f"({len(lines)} total). Other lines were not checked.")
+        f"({len(lines)} total)." + (" Other lines were not checked." if len(covered) < len(lines) else ""))
     report["elapsed_ms"] = round((time.monotonic()-started)*1000)
     return report

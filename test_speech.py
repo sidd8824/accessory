@@ -130,6 +130,21 @@ class SelectiveChecks(unittest.TestCase):
                                                speakers=True, preview=False, verify=True)
         return result, analyze.call_args_list[1:]
 
+    def test_literal_agreement_only_retires_generic_reminder(self):
+        from audio_checks import NUMBER_WARNING
+        text = "₹500 at 4:15 PM"
+        for reading, issues, clear in [
+            (text, [], True), (text, ["Weak speech recognition"], False),
+            ("₹500 at 4:15 AM", [], False), ("₹900 at 4:15 PM", [], False),
+            ("$500 at 4:15 PM", [], False), ("-₹500 at 4:15 PM", [], False),
+        ]:
+            line = dict(self.line(text), warnings=[NUMBER_WARNING])
+            other = dict(self.line(reading), warnings=[NUMBER_WARNING, *issues])
+            result, _ = self.checked(1, [line], [other])
+            self.assertEqual(not line["warnings"], clear)
+            self.assertIn(NUMBER_WARNING, other["warnings"])
+            self.assertNotIn("Other lines", result["notices"][-1])
+
     def test_short_gap_reuses_verifier_and_includes_context(self):
         lines = [self.line("₹90", 0, 1000), self.line("for supplies", 1000, 2900),
                  self.line("Friday", 2900, 4000)]

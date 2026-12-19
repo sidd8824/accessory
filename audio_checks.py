@@ -3,6 +3,7 @@ import re
 
 from speech_facts import DAY, NUM, WORDS, normalize
 
+NUMBER_WARNING = "Verify numbers and times against audio"
 CONTEXT_MS = 750
 MERGE_GAP_MS = 500
 MAX_CLIPS = 4
@@ -89,6 +90,18 @@ def compare(lines, indices, readings):
     for targets, hits in spans:
         primary = canonical(" ".join(lines[i]["text"] for i in targets))
         secondary = canonical(" ".join(readings[j]["text"] for j in sorted(hits)))
+        # Only retire the generic reminder on literal agreement. Canonical
+        # matching alone may hide a sign, punctuation or unit discrepancy.
+        if len(targets) == len(hits) == 1:
+            line, other = lines[targets[0]], readings[next(iter(hits))]
+            literal = line["text"].strip()
+            if (literal and literal == other["text"].strip()
+                    and line["warnings"] == [NUMBER_WARNING]
+                    and other.get("warnings") == [NUMBER_WARNING]
+                    and line.get("speaker") not in ("Mixed / unclear", "Unclear")
+                    and abs(line["start_ms"] - other["start_ms"]) <= CONTEXT_MS
+                    and abs(line["end_ms"] - other["end_ms"]) <= CONTEXT_MS):
+                line["warnings"].clear()
         if primary != secondary:
             # Show the first changed phrase, including nearby context for omissions.
             a, b = primary.split(), secondary.split()
