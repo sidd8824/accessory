@@ -44,3 +44,38 @@ class ContextTests(unittest.TestCase):
         for text in ("Concert starts Tuesday 9 PM, not confirmed.",
                      "We selected the venue, not yet.", "I will review slides. The lab confirmed brass instead."):
             self.assertTrue(extract([dict(id=1,text=text)], True)[1])
+
+    def test_followup_topics_and_hindi_times(self):
+        for phrase, names in [
+            ("When is the seminar? Monday at 9 am. And the lab? Tuesday at 5 pm.", ["seminar", "lab"]),
+            ("Lecture कब है? सोमवार शाम चार बजे। और class कब है? रविवार सुबह नौ बजे।", ["Lecture", "class"]),
+            ("Is the exam on Tuesday at noon? No, they moved it to Thursday at 1 PM.", ["exam"]),
+        ]:
+            out, pending = extract([dict(id=1, text=phrase)], False)
+            self.assertFalse(pending)
+            self.assertNotIn("questions", out)
+            self.assertEqual([s["text"] for s in out["schedule"]], names)
+        for phrase in ("Who called? And the class? Friday at 4 pm.",
+                       "Is the vote or class on Tuesday at noon? They moved it to Sunday at 5 pm."):
+            self.assertFalse(extract([dict(id=1, text=phrase)], True)[0]["schedule"])
+
+    def test_explicit_answer_and_reassignment(self):
+        for phrase, names in [
+            ("Report kaun likhega? Nahi, Alka report draft karegi. Arun charts check karega.", ["Alka", "Arun"]),
+            ("Did we ask Noah? Noah is away. Lea will submit the report by Friday instead.", ["Lea"]),
+        ]:
+            out, pending = extract([dict(id=1, text=phrase, warnings=["noise"])], True)
+            self.assertFalse(pending)
+            self.assertEqual([a["owner"] for a in out["actions"]], names)
+            self.assertTrue(all(a.get("uncertain") for a in out["actions"]))
+
+    def test_unanswered_question_and_hold(self):
+        out, pending = extract([dict(id=1, text="Does it support audio? I don't know yet. Has anyone booked it? No, nobody has. Keep the booking on hold.")], True)
+        self.assertEqual(len(out["questions"]), 2)
+        self.assertFalse(pending or out["actions"])
+        self.assertEqual(out["notes"][-1]["title"], "On hold")
+
+    def test_ambiguous_rate_not_bound(self):
+        for topic in ("Cars aur bikes", "Cars ya buses"):
+            phrase = topic + " ka daily rent kitna hai? Nahi, vendor ne ₹300 se ₹500 per day bola hai."
+            self.assertTrue(extract([dict(id=1, text=phrase)], True)[1])

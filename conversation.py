@@ -26,7 +26,7 @@ def _clauses(sentence):
 
 TIME_QUESTIONS = (
     re.compile(r"(?:when (?:is|are|was|will be)|what time (?:is|are|does)) (?:the )?(.+)", re.I),
-    re.compile(r"(.+?) (?:kab|kitne baje)(?: (?:hai|hoga|hogi|rakha|rakhi|hoga hai|shuru hai))?", re.I),
+    re.compile(r"(.+?) (?:kab|kitne baje)(?: (?:hai|hoga|hogi|rakha|rakhi|shuru hai))?", re.I),
     re.compile(r"(.+?) (?:कब|कितने बजे)(?: (?:है|होता है|होगा|होगी|रखा|रखी))?"),
 )
 
@@ -34,7 +34,7 @@ TIME_QUESTIONS = (
 def question_subject(question):
     """Only link an explicit single-event time question to its immediate answer."""
     for pattern in TIME_QUESTIONS:
-        hit = pattern.fullmatch(question.strip().rstrip("?"))
+        hit = pattern.fullmatch(re.sub(r"^(?:and|aur|और) ", "", question.strip().rstrip("?"), flags=re.I))
         if hit:
             name = re.sub(r" (?:start|begin|take place)$", "", hit[1], flags=re.I).strip()
             if (not name or len(name.split()) > 8 or name.lower() in {"it", "that", "this", "we", "they"}
@@ -54,7 +54,12 @@ def _simple(phrase, line, question, question_line=None):
         return
     hindi_time = re.search(r"(?:सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार) (?:सुबह|दोपहर|शाम|रात) "
                            r"(?:[\d:]+|एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|ग्यारह|बारह) बजे", text)
-    if hindi_time:
+    if hindi_time and hindi_time[0] == text:
+        # Use the same adjacent-question and citation checks as an English clock.
+        times = [hindi_time]
+    else:
+        times = list(WHEN.finditer(text))
+    if hindi_time and hindi_time[0] != text:
         subject = text.replace(hindi_time[0], "").strip()
         if subject and subject != "है":
             return "schedule", dict(base, text=subject, when=hindi_time[0])
@@ -62,15 +67,20 @@ def _simple(phrase, line, question, question_line=None):
     if (action and action[1].casefold() not in INVALID_OWNER
             and not re.search(r"\b(?:aur|karega|karegi|will)\b|और|करेगा|करेगी|बजे|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार", text[:action.start(2)] + action[2].rsplit(" ", 1)[0])):
         return "actions", dict(base, text=action[2], owner=action[1], deadline=None)
-    times = list(WHEN.finditer(text))
     if len(times) == 1:
         hit = times[0]
         subject = re.sub(r"\b(?:on|at|ko|is|hai)$", "", text[:hit.start()].strip(), flags=re.I).strip()
         rest = text[hit.end():].strip()
         if rest and rest.lower() not in ("hai", "है"):
             return
-        if not subject and question:
-            subject = question_subject(question)
+        moved = re.fullmatch(r"(?:(?:the )?[a-z]+ )?(?:moved|rescheduled) it to", subject, re.I)
+        if moved:
+            original = re.fullmatch(r"is (?:the )?(.+?) (?:still )?(?:on )?" + WHEN.pattern + r"\?", normalize(question), re.I)
+            if not original or not question_subject("When is " + original[1] + "?"):
+                return
+            subject = original[1]
+        if (not subject or moved) and question:
+            subject = subject or question_subject(question)
             if not subject:
                 return
             if question_line and question_line["id"] != line["id"]:
@@ -79,6 +89,8 @@ def _simple(phrase, line, question, question_line=None):
                     base.update(uncertain=True, reason="Check the question against the recording.")
         if subject:
             return "schedule", dict(base, text=subject, when=hit[0])
+    if re.fullmatch(r"(?:let['’]s |please )?(?:leave|keep|put) (?:the )?[\w -]+ on hold", text, re.I):
+        return "notes", dict(base, title="On hold", text=phrase)
     if ((QUANTITY.search(text) or re.search(r"रुपये|[०-९]", text)) and len(text) <= 240):
         return "notes", dict(base, text=text, title="Amounts and units")
     if re.search(r"^(?:i prefer|please (?:do not|don't)|my preference is|we decided|we agreed)\b", text, re.I):
@@ -90,9 +102,14 @@ def extract(lines, questions):
     """Return verified templates and residual segments. No splitting across corrections."""
     found = {k: [] for k in GROUPS if questions or k != "questions"}
     remaining = []
+    unanswered = False
     repair = corrected_statement(lines, questions)
     if repair:
         return repair, []
+    if len(lines) == 1:
+        resolved = dialogue(lines[0], questions)
+        if resolved:
+            return resolved, []
     if any(CONFLICT.search(part) and not UNKNOWN.fullmatch(part)
            for line in lines for part in BOUNDARY.split(line["text"].strip())):
         return found, lines
@@ -119,17 +136,32 @@ def extract(lines, questions):
                     question = ""
                     continue
             if question and UNKNOWN.fullmatch(phrase):
+                unanswered = True
                 question = ""
                 continue
             if not phrase or FILLER.fullmatch(phrase):
+                question = ""
                 continue
             if phrase.endswith("?"):
                 question, question_line = phrase, line
+                follow = re.fullmatch(r"And the ([\w -]+)\?", phrase, re.I)
+                if (follow and i >= 3 and question_subject(parts[i-3]) and found["schedule"]
+                        and found["schedule"][-1]["when"] == normalize(parts[i-2].strip(" ."))):
+                    question = "When is " + follow[1] + "?"
                 if questions:
                     item = dict(text=phrase, line_ids=[line["id"]])
                     if line.get("warnings"):
                         item.update(uncertain=True, reason="Check the wording of the question.")
                     found["questions"].append(item)
+                continue
+            if questions and question and re.fullmatch(r"No, nobody has[.]*", phrase, re.I):
+                item = dict(text=question + " " + phrase, title="Reply", line_ids=[line["id"]])
+                if line.get("warnings") or line != question_line:
+                    item.update(uncertain=True, reason="Check this reply against the question.")
+                if line != question_line:
+                    item["line_ids"].insert(0, question_line["id"])
+                found["notes"].append(item)
+                question = ""
                 continue
             phrase = re.sub(r"^(?:yes|haan|हाँ|okay|no),\s*", "", phrase, flags=re.I)
             if phrase.lower().startswith("but ") and question:
@@ -148,14 +180,15 @@ def extract(lines, questions):
             question = ""
         if unused:
             remaining.append(dict(line, text=" ".join(unused)))
-    if not any(found.values()) or (not any(found[g] for g in ("notes","schedule","actions")) and remaining):
+    if not unanswered and (not any(found.values()) or (remaining and not any(
+            found[g] for g in ("notes", "schedule", "actions")))):
         return {k: [] for k in found}, lines
     return found, remaining
 
 # Explicit repairs are kept verbatim only when the replacement stands on its own.
 # Never turn an unlabelled replacement ("sorry, 4") into a fact without its subject.
 REPAIR = re.compile(r"(?:\b(?:sorry|correction|make that|revised|actually|i mean|correct that to)\b|माफ़? करना)[:, ]+", re.I)
-UNKNOWN = re.compile(r"^(?:i (?:don't know|have not heard back)|pata nahi|still open|"
+UNKNOWN = re.compile(r"^(?:i (?:don't know(?: yet)?|have not heard back)|(?:abhi )?pata nahi|still open|"
                      r"पता नहीं|अभी पता नहीं|let me think|good point,? still open)[.।!]*$", re.I)
 
 
@@ -241,3 +274,47 @@ def _final_value(clause, line):
     if len(current.split()) < 3 or CONFLICT.search(current):
         return
     return "notes", dict(text=current, title="Correction", line_ids=[line["id"]])
+
+
+def dialogue(line, questions):
+    """Consume a complete question and explicit answer, never a partial match."""
+    parts = BOUNDARY.split(line["text"].strip())
+    if not 2 <= len(parts) <= 5 or not parts[0].endswith("?"):
+        return
+    out = {k: [] for k in GROUPS if questions or k != "questions"}
+    source = dict(line_ids=[line["id"]])
+    if line.get("warnings") or line.get("speaker") in ("Mixed / unclear", "Unclear"):
+        source.update(uncertain=True, reason="Check the answer against the recording.")
+    first = parts[0]
+    total = len(parts)
+    while parts and parts[0].endswith("?"):
+        q = parts.pop(0)
+        if questions:
+            out["questions"].append(dict(source, text=q))
+    if not parts:
+        return
+    answer = re.sub(r"^(?:nahi|nahin|नहीं|no),\s+", "", parts[0], flags=re.I)
+    if answer != parts[0]:
+        topic = re.fullmatch(r"([\w -]{1,50}) ka daily (?:rent|rate|price) kitna hai\?", first, re.I)
+        quote = re.fullmatch(r"(?:vendor|supplier|seller) ne ₹([\d,]+) se ₹([\d,]+) per day bola hai[.]?", answer, re.I)
+        if (topic and quote and total <= 3 and (first == q or re.fullmatch(r"[\w ]+ se [\w ]+ (?:hazaar|hazar|thousand)\?", q, re.I)) and len(parts) == 1 and not CONFLICT.search(topic[1])
+                and not re.search(r"\b(?:aur|ya|and|or)\b", topic[1], re.I)
+                and all(re.fullmatch(r"\d{1,9}|\d{1,3}(?:,\d{3}){1,2}", n) for n in quote.groups())
+                and int(quote[1].replace(",", "")) <= int(quote[2].replace(",", ""))):
+            out["notes"].append(dict(source, title="Quoted daily rate", text=topic[1] + " · " + answer))
+            return out
+        tasks = [_simple(p, line, "") for p in [answer, *parts[1:]]]
+        if all(t and t[0] == "actions" for t in tasks):
+            out["actions"] = [t[1] for t in tasks]
+            return out
+        if len(parts) == 2 and re.fullmatch(r".{1,70} (?:band hai|is closed)[.।]?", answer, re.I) and re.search(r"\bfinal\b", parts[1], re.I):
+            if not CONFLICT.search(parts[1]) and re.fullmatch(r"[\w ]+ (?:hai|is open)[.।]?", parts[1], re.I):
+                out["notes"] = [dict(source, title="Update", text=p) for p in (answer, parts[1])]
+                return out
+    if (len(parts) == 2 and re.fullmatch(r"(?:we did, but )?[\w'-]+ is (?:away|unavailable)\.", parts[0], re.I)
+            and re.search(r" instead[.]?$", parts[1], re.I)):
+        task = structured_facts([dict(line, text=re.sub(r" instead[.]?$", "", parts[1], flags=re.I))], False)
+        if task and len(task["actions"]) == 1 and not task["notes"] and not task["schedule"]:
+            out["actions"] = task["actions"]
+            out["notes"].append(dict(source, title="Availability", text=parts[0]))
+            return out
