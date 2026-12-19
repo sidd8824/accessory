@@ -450,7 +450,7 @@ function followUp(entry) {
     },
   );
 }
-function changeNote(entry, items, title = entry.title) {
+function changeNote(entry, items, title = entry.title, afterSave) {
   if (WM.prefs().private) return WM.toast("Exit private mode to change saved notes.");
   run(() => {
     const latest = loadNotes();
@@ -468,6 +468,7 @@ function changeNote(entry, items, title = entry.title) {
             : [],
       ),
     );
+    afterSave?.();
     if (!items.length && entry.transcript)
       audioArchive(entry.id, null).catch(() => WM.toast("Clear site data to remove the archived audio."));
     $("saved-status").textContent = items.length ? "Changes saved." : "Note deleted.";
@@ -515,7 +516,10 @@ function editNote(entry, item) {
           detail: d.detail.trim(),
         };
         if (entry)
-          changeNote(entry, item ? entry.items.map((i) => (i === item ? next : i)) : [...entry.items, next]);
+          changeNote(entry, item ? entry.items.map((i) => (i === item ? next : i)) : [...entry.items, next],
+            entry.title, () => {
+              if (entry.engine !== "Sample" && entry.engine !== "Manual") SpeechPilot.learnOwner(item, next);
+            });
         else saveNote(d.title.trim(), [next]);
       }),
   );

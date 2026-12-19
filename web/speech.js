@@ -94,6 +94,19 @@ window.SpeechPilot = (() => {
       saveTerm(heard, saved, "auto");
     }
   }
+  // Only learn a spelling from a successful, owner-only review of a
+  // recording. A new assignment or deadline must never become vocabulary.
+  function learnOwner(item, next) {
+    if (!learning() || !item?.uncertain || !item.source || item.kind !== "Action items" ||
+        next.kind !== item.kind || item.text !== next.text) return;
+    const [heard, deadline, extra] = (item.detail || "").split(" · ");
+    const [saved, after, more] = next.detail.split(" · ");
+    if (!deadline || deadline !== after || extra !== undefined || more !== undefined ||
+        !/^[A-Z][a-z]{1,30}(?: [A-Z][a-z]{1,30})?$/.test(heard) ||
+        !/^[A-Z][a-z]{2,30}$/.test(saved) || heard.slice(0, 2) !== saved.slice(0, 2) ||
+        !correction(heard, saved) || vocabulary().some(([h]) => h.toLowerCase() === heard.toLowerCase())) return;
+    saveTerm(heard, saved, "auto");
+  }
   function removeTerm(heard) {
     if (!WM.prefs().private) WM.set("vocabulary", vocabulary().filter(([h]) => h !== heard));
   }
@@ -528,5 +541,5 @@ window.SpeechPilot = (() => {
       dialog.scrollTop = 0;
     });
   }
-  return { configure, suggestions, options, run, start, pause, stop, review };
+  return { configure, suggestions, learnOwner, options, run, start, pause, stop, review };
 })();
