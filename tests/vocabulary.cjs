@@ -174,6 +174,13 @@ const { chromium } = require("playwright-core");
     assert.deepEqual(await variants("Rahhul will call."), [["Rahhul", "Rahul", false]]);
     await page.evaluate(()=>WM.set("vocabulary", [...WM.get("vocabulary",[]),["Raahel","Rahel","auto"]]));
     assert.deepEqual(await variants("Rahhul will call."), []);
+    await review([["Shreya and Nikhil are working on Wingman.", "Shreyansh and Nikhil are working on Wingman."],
+      ["Sreans will design the mobile app.", "Shreyansh will design the mobile app."],
+      ["Dipra will handle backend.", "Deepraj will handle backend."]]);
+    await finish();
+    await page.reload();
+    await learned("Shreya and Sreans talked with Dipra.", "Shreyansh and Shreyansh talked with Deepraj.");
+    assert.deepEqual(await variants("Sreens will continue mobile work."), [["Sreens", "Shreyansh", false]]);
     await page.evaluate(()=>WM.update({private:true}));
     assert.deepEqual(await variants(original), []);
     assert.deepEqual(errors, []);

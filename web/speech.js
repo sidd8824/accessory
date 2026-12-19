@@ -20,6 +20,28 @@ window.SpeechPilot = (() => {
     सोमवार मंगलवार बुधवार गुरुवार शुक्रवार शनिवार रविवार बजे दिन महीने साल घंटे रुपये
     वन टू थ्री फोर फाइव सिक्स सेवन एट नाइन टेन`.split(/\s+/));
 
+  function editDistance(a, b) {
+    let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (const x of a) {
+      const next = [row[0] + 1];
+      b.forEach((y, j) => next.push(Math.min(next[j] + 1, row[j + 1] + 1, row[j] + (x !== y))));
+      row = next;
+    }
+    return row[b.length];
+  }
+  function phoneticNorm(word) {
+    return word.toLowerCase()
+      .replace(/sh|ch|ph|th|dh|bh|kh|gh|jh|zh|ck|ee|oo|aa|ie|ei/g, m => ({
+        sh: "s", ch: "c", ph: "f", th: "t", dh: "d", bh: "b", kh: "k", gh: "g",
+        jh: "j", zh: "z", ck: "k", ee: "i", oo: "u", aa: "a", ie: "i", ei: "i",
+      }[m]))
+      .replace(/[yv]/g, c => (c === "y" ? "i" : "w"))
+      .replace(/(.)\1+/g, "$1");
+  }
+  function consonantKey(word) {
+    const norm = phoneticNorm(word);
+    return norm[0] + norm.slice(1).replace(/[aeiou]/g, "");
+  }
   // Reject changes of meaning such as swapping unrelated task owners.
   function spellingVariant(before, after) {
     const latin = word => /^\p{Script=Latin}+$/u.test(word);
@@ -28,14 +50,18 @@ window.SpeechPilot = (() => {
       return before.length >= 3 && after.length >= 3;
     const a = Array.from(before.toLowerCase()), b = Array.from(after.toLowerCase());
     const limit = Math.max(a.length, b.length) >= 6 ? 2 : 1;
-    if (Math.abs(a.length - b.length) > limit) return false;
-    let row = Array.from({length:b.length + 1}, (_, j) => j);
-    for (const x of a) {
-      const next = [row[0] + 1];
-      b.forEach((y, j) => next.push(Math.min(next[j] + 1, row[j+1] + 1, row[j] + (x !== y))));
-      row = next;
+    if (Math.abs(a.length - b.length) <= limit && editDistance(a, b) <= limit) return true;
+    // Allow explicit proper-noun phonetic/truncated ASR variants (e.g. Shreya/Sreans -> Shreyansh, Dipra -> Deepraj).
+    if (/^[A-Z][a-z]{3,29}$/.test(before) && /^[A-Z][a-z]{3,29}$/.test(after) &&
+        !protectedWords.has(before.toLowerCase()) && !protectedWords.has(after.toLowerCase())) {
+      const na = phoneticNorm(before), nb = phoneticNorm(after);
+      if (na[0] !== nb[0] || Math.abs(before.length - after.length) > 4) return false;
+      const ka = consonantKey(before), kb = consonantKey(after);
+      if (ka.length >= 3 && kb.length >= 3 && editDistance(Array.from(ka), Array.from(kb)) <= 1) return true;
+      const short = na.length <= nb.length ? na : nb, long = na.length <= nb.length ? nb : na;
+      if (short.length >= 4 && long.startsWith(short) && long.length - short.length <= 3) return true;
     }
-    return row[b.length] <= limit;
+    return false;
   }
   // A recognizer may split a name into two similar-sounding words. Require
   // matching context, title case and a close spelling after joining the words.
@@ -81,7 +107,7 @@ window.SpeechPilot = (() => {
         pairs.push([a[i] + " " + a[i+2], b[j]]);
         i += 3;
       } else {
-        if (!/^[A-Z][a-z]{2,30}$/.test(a[i]) || a[i].slice(0,2) !== b[j].slice(0,2) ||
+        if (!/^[A-Z][a-z]{2,30}$/.test(a[i]) || phoneticNorm(a[i])[0] !== phoneticNorm(b[j])[0] ||
             !correction(a[i], b[j])) return [];
         pairs.push([a[i++], b[j]]);
       }
@@ -124,9 +150,9 @@ window.SpeechPilot = (() => {
         next.kind !== item.kind || item.text !== next.text) return;
     const [heard, deadline, extra] = (item.detail || "").split(" · ");
     const [saved, after, more] = next.detail.split(" · ");
-    if (!deadline || deadline !== after || extra !== undefined || more !== undefined ||
+    if (deadline !== after || extra !== undefined || more !== undefined ||
         !/^[A-Z][a-z]{1,30}(?: [A-Z][a-z]{1,30})?$/.test(heard) ||
-        !/^[A-Z][a-z]{2,30}$/.test(saved) || heard.slice(0, 2) !== saved.slice(0, 2) ||
+        !/^[A-Z][a-z]{2,30}$/.test(saved) || phoneticNorm(heard)[0] !== phoneticNorm(saved)[0] ||
         !correction(heard, saved) || vocabulary().some(([h]) => h.toLowerCase() === heard.toLowerCase())) return;
     saveTerm(heard, saved, "auto");
   }
@@ -201,8 +227,8 @@ window.SpeechPilot = (() => {
         const heard = hit[0];
         if (names.includes(heard) || terms.some(t => t[0] === heard) || matches.some(m => m.heard === heard) ||
             protectedWords.has(heard.toLowerCase())) continue;
-        const options = names.filter(n => n.slice(0,2) === heard.slice(0,2) && n.at(-1) === heard.at(-1)
-          && !text.includes(n) && correction(heard,n));
+        const options = names.filter(n => phoneticNorm(n)[0] === phoneticNorm(heard)[0]
+          && !text.includes(n) && correction(heard, n));
         if (options.length === 1) matches.push({heard, saved:options[0], auto:false, variant:true,
           pattern:new RegExp("(?<![\\p{L}\\p{M}\\p{N}])"+heard+"(?![\\p{L}\\p{M}\\p{N}])","u")});
       }
