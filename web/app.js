@@ -259,8 +259,19 @@ function noteTitle(items) {
   if (!first) return "";
   const schedule = items.filter(i => i.kind === "Schedule");
   const actions = items.filter(i => i.kind === "Action items");
-  const budget = items.find(i => i.title === "Approved budget");
-  if (budget) return "Approved budget · " + budget.text.split(" ")[0];
+  const qs = items.filter(i => i.kind === "Questions");
+  const budget = items.find(i => ["Approved budget", "Final budget", "Budget"].includes(i.title));
+  if (budget) return (budget.title === "Approved budget" ? "Approved budget · " : "Budget · ") + budget.text.split(" ")[0];
+  const reassign = items.find(i => i.title === "Reassignment");
+  if (reassign) {
+    const base = reassign.text.split("(")[0].trim();
+    return (schedule.length ? base + " & schedule update" : base).slice(0, 100);
+  }
+  const team = items.find(i => i.title === "Project team");
+  if (team) {
+    const proj = team.text.match(/working on ([\w -]{2,40})/i);
+    if (proj) return (proj[1].trim()[0].toUpperCase() + proj[1].trim().slice(1) + " · team tasks").slice(0, 100);
+  }
   let topic = "";
   if (schedule.length > 1) {
     topic = schedule.slice(0, 2).map(i => i.text.replace(/^(our|the) /i, "")).join(" & ");
@@ -268,15 +279,62 @@ function noteTitle(items) {
     const event = schedule[0];
     topic = event.text.includes(" · ") ? event.text.split(" · ").slice(1).join(" · ") :
       event.text.replace(/ with .*\(check surname\)$/, "");
-    topic += " · " + event.detail;
+    topic += " · " + event.detail.replace(/ \(tentative.*\)$/i, " (tentative)");
   } else if (actions.length) {
-    topic = actions.slice(0, 2).map(i => i.text.replace(/^(?:only )?(?:work on|complete|handle|prepare) (?:the )?/i, "")).join(" & ");
+    topic = actions.slice(0, 2).map(i => i.text.replace(/^(?:only )?(?:work on|complete|handle|prepare|continue working on) (?:the )?/i, "")).join(" & ");
     if (actions.length > 2) topic += " +" + (actions.length - 2);
+  } else if (qs.length >= 2) {
+    topic = qs.slice(0, 2).map(q => q.text.replace(/^(?:have we |when are we |should we |can we |do we )/i, "").replace(/\?$/, "")).join(" · ");
   }
   if (topic) return (topic[0].toUpperCase() + topic.slice(1)).slice(0, 100);
-  if (first.title && !["Deferred","Reserve","Project","Previous plan","Transcript excerpt"].includes(first.title)) return first.title;
+  const generic = ["Deferred", "Reserve", "Project", "Previous plan", "Transcript excerpt", "Action", "Amounts and units", "Check time", "Meeting Notes"];
+  if (first.title && !generic.includes(first.title)) return first.title;
   const words = first.text.trim().split(/\s+/);
   return words.slice(0, 7).join(" ") + (words.length > 7 ? "…" : "");
+}
+
+function detectUpdates(items, prior) {
+  const updates = [];
+  const norm = s => (s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const recent = (prior || []).filter(n => n.engine !== "Sample").slice(0, 12);
+  for (const item of items) {
+    if (item.title === "Reassignment" && item.reassigned_from && item.reassigned_to) {
+      const fromKey = norm(item.reassigned_from).slice(0, 4);
+      const taskTokens = norm(item.text.split("(")[0]).split(" ").filter(w => w.length > 3 && !["takes", "over", "back"].includes(w));
+      for (const prev of recent) {
+        const hit = (prev.items || []).find(p =>
+          p.kind === "Action items" &&
+          (norm(p.detail).includes(fromKey) || taskTokens.some(t => norm(p.text).includes(t)))
+        );
+        if (hit) {
+          updates.push({
+            noteId: prev.id,
+            noteTitle: prev.title,
+            summary: `Reassigned from ${item.reassigned_from} → ${item.reassigned_to} (earlier in “${prev.title}”)`,
+          });
+          break;
+        }
+      }
+    }
+    if (item.kind === "Schedule" && /^postponed until/i.test(item.detail || "")) {
+      const subjTokens = norm(item.text).split(" ").filter(w => w.length > 3);
+      for (const prev of recent) {
+        const hit = (prev.items || []).find(p =>
+          (p.kind === "Schedule" || p.kind === "Action items") && p.detail &&
+          subjTokens.some(t => norm(p.text).includes(t))
+        );
+        if (hit) {
+          updates.push({
+            noteId: prev.id,
+            noteTitle: prev.title,
+            summary: `${item.text}: updated from ${hit.detail} → ${item.detail} (earlier in “${prev.title}”)`,
+          });
+          break;
+        }
+      }
+    }
+  }
+  return updates;
 }
 
 const { icon, esc } = WM;
@@ -355,7 +413,18 @@ function run(fn) {
 }
 function saveNote(title, items, engine = "Manual", created = Date.now(), review = "") {
   const id = crypto.randomUUID();
-  const entry = { id, created, engine, title, items, ...(review ? { review } : {}) };
+  const isGenerated = engine !== "Manual" && engine !== "Sample";
+  const hasFinancial = items.some(i => i.financial);
+  const hasFlagged = items.some(i => i.uncertain);
+  const draft = isGenerated && (hasFinancial || hasFlagged);
+  const existing = WM.prefs().private ? [] : loadNotes();
+  const updates = isGenerated ? detectUpdates(items, existing) : [];
+  const entry = {
+    id, created, engine, title, items,
+    ...(draft ? { draft: true } : {}),
+    ...(updates.length ? { updates } : {}),
+    ...(review ? { review } : {}),
+  };
   if (WM.prefs().private) {
     WM.modal(
       "Private note",
@@ -372,8 +441,12 @@ function saveNote(title, items, engine = "Manual", created = Date.now(), review 
     );
     return;
   }
-  persist([entry, ...loadNotes()]);
-  $("saved-status").textContent = "Saved automatically · Check names, amounts and dates.";
+  persist([entry, ...existing]);
+  $("saved-status").textContent = draft
+    ? (hasFinancial
+        ? "Saved as draft · Review financial details and confirm by voice or typing."
+        : "Saved as draft · Review flagged items and confirm by voice or typing.")
+    : "Saved automatically · Check names, amounts and dates.";
   $("search").value = "";
   setFilter("All");
   renderSaved(id);
@@ -467,7 +540,7 @@ function followUp(entry) {
     },
   );
 }
-function changeNote(entry, items, title = entry.title, afterSave) {
+function changeNote(entry, items, title = entry.title, afterSave, extra = {}) {
   if (WM.prefs().private) return WM.toast("Exit private mode to change saved notes.");
   run(() => {
     const latest = loadNotes();
@@ -476,21 +549,154 @@ function changeNote(entry, items, title = entry.title, afterSave) {
       renderSaved();
       throw new Error("This note changed in another tab. Check it again.");
     }
+    const stillUncertain = items.some((i) => i.uncertain);
+    const nextDraft = "draft" in extra ? extra.draft : (entry.draft && stillUncertain);
     persist(
       latest.flatMap((n) =>
         n.id !== entry.id
           ? [n]
           : items.length
-            ? [{ ...entry, items, title, revision: crypto.randomUUID() }]
+            ? [{ ...entry, ...extra, items, title, draft: !!nextDraft, revision: crypto.randomUUID() }]
             : [],
       ),
     );
     afterSave?.();
     if (!items.length && entry.transcript)
       audioArchive(entry.id, null).catch(() => WM.toast("Clear site data to remove the archived audio."));
-    $("saved-status").textContent = items.length ? "Changes saved." : "Note deleted.";
+    $("saved-status").textContent = !items.length ? "Note deleted." : nextDraft ? "Draft updated." : "Note confirmed and saved.";
     renderSaved(items.length ? entry.id : null);
   });
+}
+
+function confirmAllItems(entry) {
+  const confirmed = entry.items.map((i) => {
+    const next = { ...i, uncertain: false, status: i.status && ["Pending", "Tentative", "Deferred", "Unresolved"].includes(i.status) ? i.status : "Confirmed" };
+    delete next.reason;
+    delete next.reviewPair;
+    return next;
+  });
+  changeNote(entry, confirmed, entry.title, () => WM.toast("Note confirmed and saved."), { draft: false });
+}
+
+function editAllInline(entry) {
+  if (WM.prefs().private) return WM.toast("Exit private mode to change saved notes.");
+  const rows = entry.items.map((it, idx) =>
+    `<div class="review-row">
+      <small>${esc(it.kind)}${it.title ? " · " + esc(it.title) : ""}${it.financial ? " · Financial" : ""}</small>
+      <input name="text_${idx}" value="${esc(it.text)}" required maxlength="2000" aria-label="Item ${idx + 1} text">
+      <input name="detail_${idx}" value="${esc(it.detail || "")}" maxlength="400" placeholder="Owner, deadline, or answer" aria-label="Item ${idx + 1} detail">
+    </div>`
+  ).join("");
+  WM.form(
+    "Review & edit note",
+    `<p class="subtle">Edit any line directly below, then confirm to finalize this note.</p>
+     <label>Title<input name="title" required maxlength="130" value="${esc(entry.title)}"></label>
+     <div class="stack">${rows}</div>`,
+    "Confirm & save note",
+    (d) => {
+      const nextTitle = (d.title || "").trim() || entry.title;
+      const nextItems = entry.items.map((it, idx) => {
+        const text = (d[`text_${idx}`] || "").trim() || it.text;
+        const detail = (d[`detail_${idx}`] || "").trim();
+        const next = {
+          ...it, text, detail, uncertain: false,
+          status: it.status && ["Pending", "Tentative", "Deferred", "Unresolved"].includes(it.status) ? it.status : "Confirmed",
+        };
+        delete next.reason;
+        delete next.reviewPair;
+        return next;
+      });
+      WM.close();
+      changeNote(entry, nextItems, nextTitle, () => {
+        entry.items.forEach((orig, idx) => {
+          if (entry.engine !== "Sample" && entry.engine !== "Manual") SpeechPilot.learnOwner(orig, nextItems[idx]);
+        });
+        WM.toast("Note confirmed and saved.");
+      }, { draft: false });
+    },
+  );
+}
+
+async function applyReviewCommand(entry, command) {
+  const cmd = command.trim();
+  if (!cmd) return;
+  try {
+    const res = await request("/api/note-edit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: entry.title, items: entry.items, command: cmd }),
+    });
+    if (res.action === "confirm") {
+      confirmAllItems(entry);
+      return;
+    }
+    if (res.action === "discard") {
+      changeNote(entry, []);
+      WM.toast(res.summary || "Draft discarded.");
+      return;
+    }
+    if (res.action === "edit") {
+      changeNote(entry, res.items, res.title || entry.title, () => {
+        if (Array.isArray(res.learned_pair) && res.learned_pair.length === 2) {
+          SpeechPilot.learnPair?.(res.learned_pair[0], res.learned_pair[1]);
+        }
+        WM.toast(res.summary || "Updated draft.");
+      }, { draft: res.items.some(i => i.uncertain || i.financial) });
+      return;
+    }
+    WM.toast(res.summary || "Try saying 'confirm' or 'change X to Y'.");
+  } catch (err) {
+    // Offline fallback for confirm / discard if local server is unreachable
+    if (/^(?:yes,?\s*)?(?:confirm|looks good|save|all correct|haan theek hai)/i.test(cmd)) {
+      confirmAllItems(entry);
+      return;
+    }
+    WM.toast(err.message || "Could not apply review command.");
+  }
+}
+
+let reviewRec;
+async function toggleVoiceReview(entry, button, statusEl) {
+  if (reviewRec?.state === "recording") {
+    button.disabled = true;
+    reviewRec.stop();
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    return WM.toast("Voice commands require microphone access. Type your edit instead.");
+  }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = [];
+    const rec = new MediaRecorder(s);
+    reviewRec = rec;
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      s.getTracks().forEach((t) => t.stop());
+      reviewRec = null;
+      button.innerHTML = icon("mic") + "Speak";
+      button.disabled = false;
+      statusEl.textContent = "Transcribing voice command…";
+      try {
+        const blob = new Blob(chunks, { type: rec.mimeType });
+        const transcript = await Recorder.dictation(blob, () => true);
+        if (!transcript) {
+          statusEl.textContent = "Didn't catch that. Try again or type your change.";
+          return;
+        }
+        statusEl.textContent = `Heard: “${transcript}”`;
+        await applyReviewCommand(entry, transcript);
+      } catch (e) {
+        statusEl.textContent = e.message || "Voice command failed.";
+      }
+    };
+    rec.start();
+    button.innerHTML = icon("square") + "Stop";
+    statusEl.textContent = "Listening… say 'confirm' or 'change X to Y'.";
+    setTimeout(() => { if (rec.state === "recording") rec.stop(); }, 15000);
+  } catch {
+    WM.toast("Allow microphone access to speak edits.");
+  }
 }
 const types = [
   "Notes",
@@ -584,6 +790,33 @@ function uiButton(parent, glyph, label, fn, compact = false) {
   parent.append(b);
   return b;
 }
+function itemSection(item) {
+  if (item.kind === "Suggested transcript fixes") return "Suggested transcript fixes";
+  if (item.kind === "Notes" && item.financial) return "Financials";
+  if (item.kind === "Decisions" || (item.kind === "Notes" && (
+    ["Reassignment", "Do not send", "Deferred", "On hold", "Previous plan"].includes(item.title) ||
+    item.status === "Deferred"
+  ))) return "Decisions & updates";
+  if (item.kind === "Action items") return "Tasks & owners";
+  if (item.kind === "Questions") return "Questions & answers";
+  return item.kind;
+}
+const SECTION_ORDER = [
+  "Financials",
+  "Decisions & updates",
+  "Notes",
+  "Highlights",
+  "Tasks & owners",
+  "Schedule",
+  "Questions & answers",
+  "Commands",
+  "Suggested transcript fixes",
+];
+
+function statusBadge(text, tone) {
+  return make("span", text, "badge badge-" + tone);
+}
+
 function renderSaved(expand) {
   const open = new Set([...$("saved").querySelectorAll(".panel[open]")].map((n) => n.dataset.id));
   const query = $("search").value.trim().toLowerCase();
@@ -596,20 +829,25 @@ function renderSaved(expand) {
       ? new Date(entry.created).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
       : "Earlier recording";
     if (
-      ![entry.title, date, entry.engine, ...entry.items.flatMap((i) => [i.title, i.text, i.detail, i.kind])]
+      ![entry.title, date, entry.engine, ...entry.items.flatMap((i) => [i.title, i.text, i.detail, i.kind, i.status])]
         .join(" ")
         .toLowerCase()
         .includes(query)
     )
       continue;
-    const group = make("details", "", "panel");
+    const group = make("details", "", "panel" + (entry.draft ? " is-draft" : ""));
     group.dataset.id = entry.id;
     group.open = open.has(entry.id) || expand === entry.id;
     const banner = make("summary", "", "note-banner");
-    banner.innerHTML = `<span class="setting-icon">${icon(entry.engine === "Manual" ? "file-text" : entry.engine === "Sample" ? "flask-conical" : "audio-lines")}</span><div class="grow"><small>${esc([date, entry.engine].filter(Boolean).join(" · "))}</small><h3>${esc(entry.title)}</h3><small>${kinds.map((k) => esc(k) + " (" + entry.items.filter((i) => i.kind === k).length + ")").join(" · ")}</small></div>${icon("chevron-down")}`;
+    const hasFin = entry.items.some((i) => i.financial);
+    banner.innerHTML = `<span class="setting-icon">${icon(entry.engine === "Manual" ? "file-text" : entry.engine === "Sample" ? "flask-conical" : hasFin ? "indian-rupee" : "audio-lines")}</span><div class="grow"><small>${esc([date, entry.engine].filter(Boolean).join(" · "))}</small><h3>${esc(entry.title)}</h3><small>${kinds.map((k) => esc(k) + " (" + entry.items.filter((i) => i.kind === k).length + ")").join(" · ")}</small></div>${icon("chevron-down")}`;
     const uncertain = entry.items.filter((i) => i.uncertain).length;
     const groups = reviewGroups(entry.items);
-    if (uncertain) banner.querySelector(".grow").append(make("small", groups.size + (groups.size === 1 ? " review" : " reviews")));
+    const metaRow = make("div", "", "badge-row");
+    if (entry.draft) metaRow.append(statusBadge(hasFin ? "Draft · Financial review" : "Draft · Needs review", "warn"));
+    if (uncertain) metaRow.append(statusBadge(groups.size + (groups.size === 1 ? " review" : " reviews"), "warn"));
+    if (entry.updates?.length) metaRow.append(statusBadge("Updates earlier note", "info"));
+    if (metaRow.children.length) banner.querySelector(".grow").append(metaRow);
     group.append(banner);
     const tools = make("div", "", "note-tools row");
     uiButton(tools, "volume-2", "Read aloud", () => {
@@ -634,6 +872,52 @@ function renderSaved(expand) {
       ),
     );
     group.append(tools);
+    if ((entry.draft || uncertain) && entry.engine !== "Sample" && entry.engine !== "Manual" && !WM.prefs().private) {
+      const box = make("div", "", "review-box");
+      box.append(
+        make("h3", hasFin ? "Review financial details before finalizing" : "Review note before finalizing"),
+        make("p", "Speak or type a change (e.g. “change marketing to 12500”, “change 19 minutes to 90 minutes”, or “confirm”), or edit items directly.", "subtle"),
+      );
+      const form = make("form", "", "review-cmd row");
+      const input = make("input", "", "grow");
+      input.name = "command";
+      input.placeholder = "Type or speak: confirm, change X to Y, remove item 2…";
+      input.setAttribute("aria-label", "Review command");
+      const applyBtn = make("button", "", "btn");
+      applyBtn.type = "submit";
+      applyBtn.textContent = "Apply";
+      const voiceBtn = make("button", "", "btn");
+      voiceBtn.type = "button";
+      voiceBtn.innerHTML = icon("mic") + "Speak";
+      voiceBtn.setAttribute("aria-label", "Speak review command");
+      const cmdStatus = make("small", "", "subtle");
+      voiceBtn.onclick = () => toggleVoiceReview(entry, voiceBtn, cmdStatus);
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        applyReviewCommand(entry, input.value);
+        input.value = "";
+      };
+      form.append(input, applyBtn, voiceBtn);
+      const actionsRow = make("div", "", "row review-actions");
+      const confirmBtn = uiButton(actionsRow, "check-circle-2", "Confirm & save", () => confirmAllItems(entry));
+      confirmBtn.className = "btn primary";
+      uiButton(actionsRow, "list-checks", "Edit all inline", () => editAllInline(entry));
+      box.append(form, cmdStatus, actionsRow);
+      group.append(box);
+    }
+    if (entry.updates?.length) {
+      const ubox = make("div", "", "updates-box");
+      ubox.append(make("small", "Updated from earlier recording"));
+      for (const u of entry.updates) {
+        const line = make("div", "", "row");
+        line.append(make("span", u.summary, "grow"));
+        if (saved.some((n) => n.id === u.noteId)) {
+          uiButton(line, "arrow-up-right", "Open earlier", () => openNote(u.noteId));
+        }
+        ubox.append(line);
+      }
+      group.append(ubox);
+    }
     if (entry.review) {
       // Recompute after confirmation or deletion, including older saved notes.
       const original = entry.review.replace(/^\d+ items? needs? review across all checks\. /, "");
@@ -641,14 +925,40 @@ function renderSaved(expand) {
         " review across all checks. " : "";
       group.append(make("p", current + original, "subtle"));
     }
-    for (const kind of kinds) {
-      group.append(make("h2", kind));
-      for (const item of entry.items.filter((i) => i.kind === kind)) {
-        const card = make("article", "", "note-item");
+    const grouped = new Map();
+    for (const item of entry.items) {
+      const sec = itemSection(item);
+      if (!grouped.has(sec)) grouped.set(sec, []);
+      grouped.get(sec).push(item);
+    }
+    const orderedSections = [...grouped.keys()].sort((a, b) => {
+      const ia = SECTION_ORDER.indexOf(a), ib = SECTION_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+    for (const sec of orderedSections) {
+      const container = sec === "Suggested transcript fixes" ? make("details", "", "fixes-group") : group;
+      if (sec === "Suggested transcript fixes") {
+        container.append(make("summary", `${sec} (${grouped.get(sec).length})`));
+        group.append(container);
+      } else {
+        group.append(make("h2", sec));
+      }
+      for (const item of grouped.get(sec)) {
+        const kind = item.kind;
+        const card = make("article", "", "note-item" + (item.financial ? " is-financial" : ""));
         const body = make("div", "", "grow");
-        if (item.title && item.title !== entry.title) body.append(make("h3", item.title));
+        const headerRow = make("div", "", "badge-row");
+        if (item.title && item.title !== entry.title) headerRow.append(make("h3", item.title));
+        if (item.financial) headerRow.append(statusBadge("Financial", "fin"));
+        if (item.status) {
+          const tone = item.status === "Confirmed" ? "ok"
+            : ["Tentative", "Review"].includes(item.status) ? "warn"
+            : ["Pending", "Unresolved"].includes(item.status) ? "info" : "muted";
+          headerRow.append(statusBadge(item.status, tone));
+        }
+        if (headerRow.children.length) body.append(headerRow);
         body.append(make("p", item.text));
-        if (item.detail) body.append(make("small", item.detail));
+        if (item.detail) body.append(make("small", item.detail, kind === "Questions" ? "qa-answer" : ""));
         if (item.source) body.append(make("small", item.source));
         if (item.uncertain) {
           body.append(make("small", "Review needed · " + (item.reason || "Check the original wording.")));
@@ -682,7 +992,7 @@ function renderSaved(expand) {
             ),
           true,
         );
-        group.append(card);
+        container.append(card);
       }
     }
     appendRecording(group, entry);
@@ -797,6 +1107,7 @@ function highlights(text, questions) {
 function structured(result, segments) {
   const items = [];
   const citations = new Map();
+  const finRe = /₹|\b(?:budget|allocation|subscription|reserve|rupees|cost)\b/i;
   for (const [key, kind] of [
     ["notes", "Notes"],
     ["actions", "Action items"],
@@ -806,11 +1117,16 @@ function structured(result, segments) {
   ]) {
     for (const item of result[key] || []) {
       const ids = item.line_ids || [item.line_id];
+      const text = key === "corrections" ? `“${item.original}” → “${item.suggestion}”` : item.text;
+      const isFin = Boolean(item.financial || (kind === "Notes" && finRe.test((item.title || "") + " " + text)));
       items.push({
         kind,
         title: item.title,
+        ...(item.status ? { status: item.status } : {}),
+        ...(isFin ? { financial: true } : {}),
+        ...(item.reassigned_from ? { reassigned_from: item.reassigned_from, reassigned_to: item.reassigned_to } : {}),
         ...(item.uncertain ? { uncertain: true, reason: item.reason } : {}),
-        text: key === "corrections" ? `“${item.original}” → “${item.suggestion}”` : item.text,
+        text,
         detail:
           key === "corrections"
             ? item.reason
@@ -822,6 +1138,14 @@ function structured(result, segments) {
       citations.set(items.at(-1), ids);
     }
   }
+  // Remove exact duplicate Notes that already appear verbatim in Action items or Schedule.
+  const actionTexts = new Set(
+    items.filter(i => i.kind === "Action items" || i.kind === "Schedule")
+      .map(i => (i.text || "").toLowerCase().replace(/\s+/g, " ").trim()),
+  );
+  const deduped = items.filter(i => !(i.kind === "Notes" && actionTexts.has((i.text || "").toLowerCase().replace(/\s+/g, " ").trim())));
+  items.length = 0;
+  items.push(...deduped);
   // Link only unambiguous pairs from identical, unrounded source IDs.
   for (const event of items.filter(i => i.kind === "Schedule" && i.uncertain && i.detail)) {
     const ids = citations.get(event);
