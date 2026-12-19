@@ -88,3 +88,10 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(result["schedule"][0]["text"], "planning")
         self.assertEqual([a["owner"] for a in result["actions"]], ["Alex"])
         self.assertTrue(extract([dict(id=1,text="Alex will send the email. Do not send the email.")], True)[1])
+
+    def test_spaced_meridiem_keeps_its_event(self):
+        for suffix in ("p.m.", "P M.", "PM."):
+            result, pending = extract([dict(id=1, text="When is practice? Friday at 5 " + suffix)], True)
+            self.assertFalse(pending)
+            self.assertEqual(result["schedule"][0]["text"], "practice")
+            self.assertEqual(result["schedule"][0]["when"], "Friday at 5 PM")

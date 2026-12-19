@@ -44,8 +44,15 @@ def question_subject(question):
             return name
 
 
-def _simple(phrase, line, question, question_line=None):
+def _normalize_clock(phrase):
+    # ASR may separate the letters or omit the period in a clock suffix.
     text = normalize(phrase.strip(" .।。"))
+    return re.sub(r"(?<=\d)\s*([ap])(?:\.\s*|\s+)m\.?(?!\w)",
+                  lambda m: " " + m[1].upper() + "M", text, flags=re.I)
+
+
+def _simple(phrase, line, question, question_line=None):
+    text = _normalize_clock(phrase)
     base = {"line_ids":[line["id"]]}
     if line.get("warnings") or line.get("speaker") in ("Mixed / unclear", "Unclear"):
         base.update(uncertain=True, reason="Check this detail against the recording.")
@@ -158,7 +165,7 @@ def extract(lines, questions):
                 question, question_line = phrase, line
                 follow = re.fullmatch(r"And the ([\w -]+)\?", phrase, re.I)
                 if (follow and i >= 3 and question_subject(parts[i-3]) and found["schedule"]
-                        and found["schedule"][-1]["when"] == normalize(parts[i-2].strip(" ."))):
+                        and found["schedule"][-1]["when"].casefold() == _normalize_clock(parts[i-2]).casefold()):
                     question = "When is " + follow[1] + "?"
                 if questions:
                     item = dict(text=phrase, line_ids=[line["id"]])
