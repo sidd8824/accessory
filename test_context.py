@@ -1,0 +1,29 @@
+import unittest
+
+from conversation import extract, question_subject
+
+
+class ContextTests(unittest.TestCase):
+    def test_adjacent_schedule(self):
+        for phrase, name in [("What time does the workshop start?", "workshop"),
+                             ("Rehearsal kab hai?", "Rehearsal"), ("परीक्षा कब होगी?", "परीक्षा")]:
+            lines = [dict(id=1, text=phrase, end_ms=2300), dict(id=2, text="Tuesday at 4:15 PM.", start_ms=2400)]
+            for enabled in (True, False):
+                out, pending = extract(lines, enabled)
+                self.assertEqual(out["schedule"], [dict(text=name, when="Tuesday at 4:15 PM", line_ids=[1,2])])
+                self.assertFalse(pending)
+                self.assertEqual(bool(out.get("questions")), enabled)
+            lines[1]["start_ms"] = 12000
+            self.assertFalse(extract(lines, True)[0]["schedule"])
+
+    def test_bare_reply_is_not_a_guess(self):
+        for phrase in ("Who confirmed the review?", "When is it?", "When is the test or lunch?",
+                       "Dinner aur lunch kab hai?", "Is Friday free?"):
+            self.assertIsNone(question_subject(phrase))
+        lines = [dict(id=5,text="When is the call? I don't know. Friday at 4 PM.")]
+        self.assertFalse(extract(lines, True)[0]["schedule"])
+
+    def test_unclear_question_retains_warning(self):
+        lines = [dict(id=7,text="When is rehearsal?", end_ms=100, warnings=["unclear"]),
+                 dict(id=8,text="Sunday at 3 pm.", start_ms=120)]
+        self.assertTrue(extract(lines,True)[0]["schedule"][0]["uncertain"])
