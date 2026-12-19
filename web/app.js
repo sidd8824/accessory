@@ -279,7 +279,8 @@ function noteTitle(items) {
     const event = schedule[0];
     topic = event.text.includes(" · ") ? event.text.split(" · ").slice(1).join(" · ") :
       event.text.replace(/ with .*\(check surname\)$/, "");
-    topic += " · " + event.detail.replace(/ \(tentative.*\)$/i, " (tentative)");
+    const when = (event.detail || "").replace(/ \(tentative.*\)$/i, " (tentative)");
+    if (when) topic += " · " + when;
   } else if (actions.length) {
     topic = actions.slice(0, 2).map(i => i.text.replace(/^(?:only )?(?:work on|complete|handle|prepare|continue working on) (?:the )?/i, "")).join(" & ");
     if (actions.length > 2) topic += " +" + (actions.length - 2);
