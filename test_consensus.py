@@ -86,3 +86,10 @@ class ConsensusTests(unittest.TestCase):
             source = self.line(f"When is the meeting. We will {first} the file by Monday.")
             other = self.line(f"When is the meeting? We will {second} the file by Monday.")
             self.assertFalse(reconcile(source, other, other, "base"))
+
+    def test_transliterated_deadline_keeps_its_marker(self):
+        source = self.line("Mira will complete the website बाय Monday. Do not send the email.")
+        other = self.line("Mira will complete the website by Monday. Do not send the email.")
+        self.assertTrue(reconcile(source, other, other, "small"))
+        other[0]["text"] = other[0]["text"].replace("by Monday", "after Monday")
+        self.assertFalse(reconcile(source, other, other, "small"))

@@ -62,6 +62,10 @@ def reconcile(lines, turbo, witness, model):
     def content(words):
         return [w for w in words if w not in {"so", "now", "the", "a"}]
     def safeguards(words):
+        # Hindi-script ASR often renders the English deadline marker phonetically.
+        words = ["by" if w == "बाय" and i+1 < len(words) and words[i+1] in
+                 {"monday","tuesday","wednesday","thursday","friday","saturday","sunday"} else w
+                 for i,w in enumerate(words)]
         return [w for w in words if w in {"no","never","not","don","without","unless","except","if","maybe",
                                            "नही","नहीं","मत","cancel","instead","only","before","after","by","am","pm"}]
     def agree(first, second):
