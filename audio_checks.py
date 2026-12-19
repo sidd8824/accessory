@@ -4,6 +4,7 @@ import re
 from speech_facts import DAY, NUM, WORDS, normalize
 
 CONTEXT_MS = 750
+MERGE_GAP_MS = 500
 MAX_CLIPS = 4
 MAX_CLIP_MS = 30_000
 CHECK_SECONDS = 30
@@ -39,9 +40,12 @@ def review_clips(lines, duration):
             continue
         start = max(0, line["start_ms"] - CONTEXT_MS)
         end = min(duration, line["end_ms"] + CONTEXT_MS)
-        if groups and start <= groups[-1][1] and end - groups[-1][0] <= MAX_CLIP_MS:
+        # Loading Turbo for another clip costs more than retaining a short pause.
+        if groups and start <= groups[-1][1] + MERGE_GAP_MS and end - groups[-1][0] <= MAX_CLIP_MS:
             left, right, indices, rank = groups[-1]
-            indices.append(index)
+            # The intermediate speech is also in the new clip. Compare it in order
+            # so that it is not mistaken for additional speech from the verifier.
+            indices.extend(range(indices[-1] + 1, index + 1))
             groups[-1] = left, max(right, end), indices, max(rank, score)
         else:
             groups.append((start, end, [index], score))

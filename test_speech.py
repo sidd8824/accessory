@@ -129,6 +129,14 @@ class SelectiveChecks(unittest.TestCase):
                                                speakers=True, preview=False, verify=True)
         return result, analyze.call_args_list[1:]
 
+    def test_short_gap_reuses_verifier_and_includes_context(self):
+        lines = [self.line("₹90", 0, 1000), self.line("for supplies", 1000, 2900),
+                 self.line("Friday", 2900, 4000)]
+        report, calls = self.checked(4, lines, [self.line("₹90 for supplies Friday", 0, 4000)])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(report["verification"]["checked_ids"], [1, 2, 3])
+        self.assertFalse(any(l["warnings"] for l in lines))
+
     def test_skip_clean(self):
         report, calls = self.checked(2, [self.line("This is a clean sentence."),
                                          self.line("We can go now.", 1000, 2000)])
