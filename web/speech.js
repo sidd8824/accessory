@@ -68,6 +68,29 @@ window.SpeechPilot = (() => {
       protectedWords.has(word.toLowerCase()) || [...segmenter.segment(word)].length !== 1)) return;
     if (spellingVariant(...pair)) return pair;
   }
+  // Align only spelling edits. A change to the surrounding words, punctuation,
+  // order or numbers makes the whole multi-name edit ineligible for learning.
+  function nameEdits(before, after) {
+    const split = s => s.match(/[\p{L}\p{M}]+|[^\p{L}\p{M}]+/gu) || [];
+    const a = split(before), b = split(after), pairs = [];
+    let i = 0, j = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (!/^[A-Z][a-z]{2,30}$/.test(b[j])) return [];
+      if (a[i+1] === " " && joinedName(a[i] + " " + a[i+2], b[j])) {
+        pairs.push([a[i] + " " + a[i+2], b[j]]);
+        i += 3;
+      } else {
+        if (!/^[A-Z][a-z]{2,30}$/.test(a[i]) || a[i].slice(0,2) !== b[j].slice(0,2) ||
+            !correction(a[i], b[j])) return [];
+        pairs.push([a[i++], b[j]]);
+      }
+      j++;
+    }
+    if (i !== a.length || j !== b.length || pairs.length > 10 ||
+        pairs.some(([h, s]) => b.includes(h) || a.includes(s))) return [];
+    return pairs;
+  }
   function learnEdits(lines, fields, undo) {
     if (!learning()) return;
     const edits = new Map();
@@ -81,10 +104,10 @@ window.SpeechPilot = (() => {
           removeTerm(m.heard);
       }
       const pair = correction(lines[i].text, field.value) || correction(baseline, field.value);
-      if (!pair) return;
-      const [heard, saved] = pair, key = heard.toLowerCase();
-      // Conflicting spellings within one review are ambiguous.
-      edits.set(key, edits.has(key) && edits.get(key)?.[1] !== saved ? null : pair);
+      for (const [heard, saved] of pair ? [pair] : nameEdits(baseline, field.value)) {
+        const key = heard.toLowerCase();
+        edits.set(key, edits.has(key) && edits.get(key)?.[1] !== saved ? null : [heard, saved]);
+      }
     });
     for (const [key, pair] of edits) {
       if (!pair) continue;
@@ -164,12 +187,27 @@ window.SpeechPilot = (() => {
     return true;
   }
   function suggestions(text) {
-    return vocabulary().flatMap(([heard, saved, mode]) => {
+    const terms = vocabulary();
+    const matches = terms.flatMap(([heard, saved, mode]) => {
       if (mode === "auto" && (!learning() || !(spellingVariant(heard, saved) || joinedName(heard, saved)))) return [];
       const literal = heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const pattern = new RegExp("(?<![\\p{L}\\p{M}\\p{N}])" + literal + "(?![\\p{L}\\p{M}\\p{N}])", mode === "auto" ? "gu" : "giu");
       return text.search(pattern) < 0 ? [] : [{ heard, saved, pattern, auto: mode === "auto" }];
     });
+    // A new variant is a suggestion only. Never silently merge two people.
+    if (learning()) {
+      const names = [...new Set(terms.map(t => t[1]).filter(s => /^[A-Z][a-z]{3,29}$/.test(s)))];
+      for (const hit of text.matchAll(/(?<![\p{L}\p{M}\p{N}])[A-Z][a-z]{3,29}(?![\p{L}\p{M}\p{N}])/gu)) {
+        const heard = hit[0];
+        if (names.includes(heard) || terms.some(t => t[0] === heard) || matches.some(m => m.heard === heard) ||
+            protectedWords.has(heard.toLowerCase())) continue;
+        const options = names.filter(n => n.slice(0,2) === heard.slice(0,2) && n.at(-1) === heard.at(-1)
+          && !text.includes(n) && correction(heard,n));
+        if (options.length === 1) matches.push({heard, saved:options[0], auto:false, variant:true,
+          pattern:new RegExp("(?<![\\p{L}\\p{M}\\p{N}])"+heard+"(?![\\p{L}\\p{M}\\p{N}])","u")});
+      }
+    }
+    return matches;
   }
   function remember() {
     if (WM.prefs().private) return;

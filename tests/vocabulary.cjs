@@ -161,6 +161,21 @@ const { chromium } = require("playwright-core");
       if (result) assert.deepEqual(result[0].warnings, ["Check time"]);
       assert.equal((await terms()).some(([a,b]) => a === "वर्म्मा" && b === "Verma"), action === "accept");
     }
+    const original = "Nikhil, Raahul and Priyaa will meet on Friday.";
+    const fixed = "Nikhil, Rahul and Priya will meet on Friday.";
+    await review([[original, fixed.replace("Friday", "Monday")]]);
+    await finish();
+    assert.equal((await terms()).some(([h])=>h==="Raahul"), false);
+    await review([[original.replace("Nikhil", "Nick Hill"), fixed]]);
+    await finish();
+    await page.reload();
+    await learned(original.replace("Nikhil", "Nick Hill"), fixed);
+    const variants = text => page.evaluate(t=>SpeechPilot.suggestions(t).map(m=>[m.heard,m.saved,m.auto]),text);
+    assert.deepEqual(await variants("Rahhul will call."), [["Rahhul", "Rahul", false]]);
+    await page.evaluate(()=>WM.set("vocabulary", [...WM.get("vocabulary",[]),["Raahel","Rahel","auto"]]));
+    assert.deepEqual(await variants("Rahhul will call."), []);
+    await page.evaluate(()=>WM.update({private:true}));
+    assert.deepEqual(await variants(original), []);
     assert.deepEqual(errors, []);
     console.log("Vocabulary consent, automatic reuse, undo, privacy, forgetting and Turbo coverage passed.");
   } finally {
