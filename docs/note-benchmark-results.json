@@ -169,7 +169,7 @@
       "corrections": [],
       "engine": "Speech rules",
       "critique": {
-        "model": "qwen2.5:1.5b",
+        "model": "qwen3:4b",
         "state": "complete",
         "flagged": 0,
         "omission": false
@@ -182,7 +182,7 @@
     "passed": true,
     "missing": [],
     "wrong": [],
-    "flagged": 2,
+    "flagged": 0,
     "items": 3,
     "proposal": {
       "notes": [],
@@ -201,9 +201,7 @@
           ],
           "text": "सिर्फ फोटो देखेगा",
           "owner": "अजय",
-          "deadline": null,
-          "uncertain": true,
-          "reason": "The second model could not confirm this item from the recording."
+          "deadline": null
         }
       ],
       "schedule": [],
@@ -212,17 +210,15 @@
           "text": "किसको बोलें?",
           "line_ids": [
             1
-          ],
-          "uncertain": true,
-          "reason": "The second model could not confirm this item from the recording."
+          ]
         }
       ],
       "corrections": [],
       "engine": "Speech rules",
       "critique": {
-        "model": "qwen2.5:1.5b",
+        "model": "qwen3:4b",
         "state": "complete",
-        "flagged": 2,
+        "flagged": 0,
         "omission": false
       }
     }
@@ -339,7 +335,7 @@
     "passed": true,
     "missing": [],
     "wrong": [],
-    "flagged": 0,
+    "flagged": 1,
     "items": 3,
     "proposal": {
       "notes": [],
@@ -367,15 +363,17 @@
           "text": "Can Mel cover both?",
           "line_ids": [
             1
-          ]
+          ],
+          "uncertain": true,
+          "reason": "The second model could not confirm this item from the recording."
         }
       ],
       "corrections": [],
       "engine": "Speech rules",
       "critique": {
-        "model": "qwen2.5:1.5b",
+        "model": "qwen3:4b",
         "state": "complete",
-        "flagged": 0,
+        "flagged": 1,
         "omission": false
       }
     }
@@ -469,7 +467,7 @@
       "corrections": [],
       "engine": "Speech rules",
       "critique": {
-        "model": "qwen2.5:1.5b",
+        "model": "qwen3:4b",
         "state": "complete",
         "flagged": 0,
         "omission": false
@@ -516,7 +514,7 @@
       "corrections": [],
       "engine": "Speech rules",
       "critique": {
-        "model": "qwen2.5:1.5b",
+        "model": "qwen3:4b",
         "state": "complete",
         "flagged": 0,
         "omission": false
@@ -571,21 +569,10 @@
   {
     "id": "studio",
     "category": "schedule",
-    "passed": false,
-    "missing": [
-      {
-        "group": "schedule",
-        "text": [
-          "shoot|शूट"
-        ],
-        "when": [
-          "Friday",
-          "3:15 pm"
-        ]
-      }
-    ],
+    "passed": true,
+    "missing": [],
     "wrong": [],
-    "flagged": 1,
+    "flagged": 0,
     "items": 3,
     "proposal": {
       "notes": [],
@@ -595,9 +582,7 @@
           "line_ids": [
             1
           ],
-          "uncertain": true,
-          "reason": "Check the connection to the preceding question.",
-          "text": "Shoot kab hai",
+          "text": "Shoot",
           "when": "Friday ko 3:15 PM"
         },
         {
@@ -757,21 +742,10 @@
   {
     "id": "drill",
     "category": "schedule",
-    "passed": false,
-    "missing": [
-      {
-        "group": "schedule",
-        "text": [
-          "drill|ड्रिल"
-        ],
-        "when": [
-          "Thursday",
-          "10:15 am"
-        ]
-      }
-    ],
+    "passed": true,
+    "missing": [],
     "wrong": [],
-    "flagged": 1,
+    "flagged": 0,
     "items": 3,
     "proposal": {
       "notes": [],
@@ -781,9 +755,7 @@
           "line_ids": [
             1
           ],
-          "uncertain": true,
-          "reason": "Check the connection to the preceding question.",
-          "text": "Evacuation drill kab rakha",
+          "text": "Evacuation drill",
           "when": "Thursday at 10:15 AM"
         },
         {
@@ -905,21 +877,10 @@
   {
     "id": "weighing",
     "category": "schedule",
-    "passed": false,
-    "missing": [
-      {
-        "group": "schedule",
-        "text": [
-          "weigh in|weighing"
-        ],
-        "when": [
-          "Friday",
-          "4:05 pm"
-        ]
-      }
-    ],
+    "passed": true,
+    "missing": [],
     "wrong": [],
-    "flagged": 1,
+    "flagged": 0,
     "items": 3,
     "proposal": {
       "notes": [],
@@ -929,9 +890,7 @@
           "line_ids": [
             1
           ],
-          "uncertain": true,
-          "reason": "Check the connection to the preceding question.",
-          "text": "When is the weigh-in",
+          "text": "weigh-in",
           "when": "Friday at 4:05 PM"
         },
         {
@@ -963,42 +922,21 @@
   {
     "id": "webcast",
     "category": "schedule",
-    "passed": false,
-    "missing": [
-      {
-        "group": "schedule",
-        "text": [
-          "webcast|stream|वेबकास्ट"
-        ],
-        "when": [
-          "Tuesday",
-          "8:30 pm"
-        ]
-      }
-    ],
+    "passed": true,
+    "missing": [],
     "wrong": [],
-    "flagged": 1,
-    "items": 3,
+    "flagged": 0,
+    "items": 2,
     "proposal": {
-      "notes": [
-        {
-          "title": "Meeting Notes",
-          "text": "Stream time changed to start Tuesday 8:30 PM (not 8:30 AM).",
-          "line_ids": [
-            1
-          ],
-          "uncertain": true,
-          "reason": "Check the earlier amount or time against the spoken correction."
-        }
-      ],
+      "notes": [],
       "actions": [],
       "schedule": [
         {
-          "text": "Tuesday 8:30 PM",
-          "when": "Tuesday 8:30 PM",
           "line_ids": [
             1
-          ]
+          ],
+          "text": "webcast now starts",
+          "when": "Tuesday 8:30 PM"
         }
       ],
       "questions": [
@@ -1010,6 +948,7 @@
         }
       ],
       "corrections": [],
+      "engine": "Speech rules",
       "critique": {
         "model": "qwen2.5:1.5b",
         "state": "complete",
@@ -1657,36 +1596,19 @@
   {
     "id": "parcel",
     "category": "corrections",
-    "passed": false,
-    "missing": [
-      {
-        "group": "notes",
-        "text": [
-          "sector|सेक्टर",
-          "63"
-        ]
-      }
-    ],
-    "wrong": [
-      {
-        "group": "notes",
-        "text": [
-          "62"
-        ]
-      }
-    ],
-    "flagged": 1,
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
     "items": 2,
     "proposal": {
       "notes": [
         {
-          "title": "Address confirmation",
-          "text": "Courier address confirmed as Sector 63 (previously mentioned as Sector 62).",
+          "title": "Spoken correction",
+          "text": "sector 63 is the delivery address.",
           "line_ids": [
             1
-          ],
-          "uncertain": true,
-          "reason": "Check the earlier amount or time against the spoken correction."
+          ]
         }
       ],
       "actions": [],
@@ -1700,6 +1622,7 @@
         }
       ],
       "corrections": [],
+      "engine": "Speech rules",
       "critique": {
         "model": "qwen2.5:1.5b",
         "state": "complete",
@@ -1711,23 +1634,16 @@
   {
     "id": "bird",
     "category": "corrections",
-    "passed": false,
+    "passed": true,
     "missing": [],
-    "wrong": [
-      {
-        "group": "notes",
-        "text": [
-          "heron"
-        ]
-      }
-    ],
+    "wrong": [],
     "flagged": 0,
     "items": 2,
     "proposal": {
       "notes": [
         {
-          "title": "Bird identification",
-          "text": "The speaker thought they spotted a heron but the guide confirmed it was an egret.",
+          "text": "The guide confirmed an egret",
+          "title": "Correction",
           "line_ids": [
             1
           ]
@@ -1744,6 +1660,7 @@
         }
       ],
       "corrections": [],
+      "engine": "Speech rules",
       "critique": {
         "model": "qwen2.5:1.5b",
         "state": "complete",
@@ -1793,36 +1710,19 @@
   {
     "id": "trophy",
     "category": "corrections",
-    "passed": false,
-    "missing": [
-      {
-        "group": "notes",
-        "text": [
-          "singles",
-          "Priya|प्रिया"
-        ]
-      }
-    ],
-    "wrong": [
-      {
-        "group": "notes",
-        "text": [
-          "Dolly|डॉली"
-        ]
-      }
-    ],
-    "flagged": 1,
+    "passed": true,
+    "missing": [],
+    "wrong": [],
+    "flagged": 0,
     "items": 2,
     "proposal": {
       "notes": [
         {
-          "title": "Singles winner clarification",
-          "text": "Priya won singles (not Dolly)",
+          "text": "Priya won singles",
+          "title": "Correction",
           "line_ids": [
             1
-          ],
-          "uncertain": true,
-          "reason": "Check whether the cited speech negates this claim."
+          ]
         }
       ],
       "actions": [],
@@ -1836,6 +1736,7 @@
         }
       ],
       "corrections": [],
+      "engine": "Speech rules",
       "critique": {
         "model": "qwen2.5:1.5b",
         "state": "complete",
@@ -1847,29 +1748,19 @@
   {
     "id": "aisle",
     "category": "corrections",
-    "passed": false,
-    "missing": [
-      {
-        "group": "notes",
-        "text": [
-          "soap|साबुन",
-          "9"
-        ]
-      }
-    ],
+    "passed": true,
+    "missing": [],
     "wrong": [],
-    "flagged": 1,
+    "flagged": 0,
     "items": 2,
     "proposal": {
       "notes": [
         {
-          "title": "Product Location",
-          "text": "Soap is located in aisle 9 (confirmed by speaker)",
+          "text": "soap aisle 9 mein hai",
+          "title": "Correction",
           "line_ids": [
             1
-          ],
-          "uncertain": true,
-          "reason": "Check the name or term against the cited speech."
+          ]
         }
       ],
       "actions": [],
@@ -1883,6 +1774,7 @@
         }
       ],
       "corrections": [],
+      "engine": "Speech rules",
       "critique": {
         "model": "qwen2.5:1.5b",
         "state": "complete",
@@ -1927,10 +1819,20 @@
     "passed": true,
     "missing": [],
     "wrong": [],
-    "flagged": 0,
-    "items": 1,
+    "flagged": 1,
+    "items": 2,
     "proposal": {
-      "notes": [],
+      "notes": [
+        {
+          "title": "Meeting Notes",
+          "text": "Ek doubt hai.",
+          "line_ids": [
+            1
+          ],
+          "uncertain": true,
+          "reason": "Check the name or term against the cited speech."
+        }
+      ],
       "actions": [],
       "schedule": [],
       "questions": [
@@ -1942,6 +1844,7 @@
         }
       ],
       "corrections": [],
+      "engine": "Speech rules + Qwen",
       "critique": {
         "model": "qwen2.5:1.5b",
         "state": "complete",
@@ -1983,19 +1886,10 @@
   {
     "id": "water",
     "category": "questions",
-    "passed": false,
-    "missing": [
-      {
-        "group": "questions",
-        "text": [
-          "पानी|water",
-          "जांच|जाँच|test|testing",
-          "कब|when"
-        ]
-      }
-    ],
+    "passed": true,
+    "missing": [],
     "wrong": [],
-    "flagged": 1,
+    "flagged": 0,
     "items": 1,
     "proposal": {
       "notes": [],
@@ -2006,12 +1900,11 @@
           "text": "पानी की जांच कब होगी?",
           "line_ids": [
             1
-          ],
-          "uncertain": true,
-          "reason": "Review the original spoken question."
+          ]
         }
       ],
       "corrections": [],
+      "engine": "Speech rules",
       "critique": {
         "model": "qwen2.5:1.5b",
         "state": "complete",

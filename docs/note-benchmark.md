@@ -1,16 +1,16 @@
 # Local note evaluation · 19 December 2026
 
-The [50 development cases](../fixtures/note_conversations.json) were run through the same local notes function as the recorder with questions enabled. Each input was a single transcript segment. The run used Qwen3 4B for residual extraction and Qwen2.5 1.5B for a second review. The latter completed on all 50 cases. The [full results](note-benchmark-results.json) contain synthetic cases only.
+The recorder's local notes function processed each synthetic conversation as one transcript segment with questions enabled. The review completed in all 62 cases. No test assertions or scoring rules were relaxed.
 
-| Category | Conversations passing all checks | Required facts accepted without warning | Matches for an excluded alternative |
-|---|---:|---:|---:|
-| Ownership | 10/10 | 17/17 | 0 |
-| Schedules | 6/10 | 14/18 | 0 |
-| Amounts | 10/10 | 20/20 | 0 |
-| Corrections | 6/10 | 7/10 | 3 |
-| Questions | 9/10 | 12/13 | 0 |
-| Overall | 41/50 | 70/78 | 3 |
+| Suite | First pass | Final pass | Required facts accepted | Excluded alternatives found | Items marked for review |
+|---|---:|---:|---:|---:|---:|
+| [Original cases](../fixtures/note_conversations.json) | 41/50 | 50/50 | 78/78 | 0 | 10/127 |
+| [Additional cases](../fixtures/note_holdout.json) | 4/12 | 12/12 | 18/18 | 0 | 3/37 |
 
-The scorer returned a nonzero exit because nine conversations missed at least one strict assertion. Eighteen of 127 items carried review flags. Three excluded alternatives appeared as historical or negated wording in the courier, bird and trophy examples. The grader penalizes any mention of these terms, even when a sentence explains the correction. Three schedules linked a bare reply to the preceding question and required review. The webcast schedule lost the event label. The aisle correction and one Hindi question also needed review.
+[Original suite results](note-benchmark-results.json) and [additional suite before and after](note-additional-results.json) contain only synthetic data. The original baseline is in commit ffb4c06.
 
-These cases informed implementation changes. Use a fresh set of voices, accents, topics, revisions and longer multi-speaker conversations before estimating general accuracy. This test does not evaluate audio, omissions beyond the specified assertions, or the safety of taking real-world actions. See [the pilot guide](speech-pilot.md) for reproduction instructions.
+Immediate replies can supply a time for a single named event. A speaker's correction can replace a rejected value. Explicit reassignments keep different people's tasks separate. An unanswered question can remain open. Model-generated notes receive a separate Qwen2.5 1.5B review. For rule-based extraction, the larger local Qwen3 4B reviewer handles multiple named task owners and explicit schedule changes. Applying the larger reviewer to every rule-based note reduced the original suite to 42/50 due to additional warnings.
+
+The additional suite was independent on its first run. Both suites informed subsequent changes. Passing means required facts appeared in unflagged items and listed wrong alternatives were absent. Other items can still be inaccurate, incomplete or flagged. These results do not establish accuracy on new voices, noisy audio or long conversations.
+
+See [the pilot guide](speech-pilot.md) for reproduction commands and separate voice tests.

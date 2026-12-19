@@ -1,0 +1,1234 @@
+{
+  "initial": [
+    {
+      "id": "holdout-planetarium",
+      "category": "schedule",
+      "passed": false,
+      "missing": [
+        {
+          "group": "schedule",
+          "text": [
+            "telescope|telescopes"
+          ],
+          "when": [
+            "Thursday",
+            "2 pm"
+          ]
+        }
+      ],
+      "wrong": [],
+      "flagged": 0,
+      "items": 5,
+      "proposal": {
+        "notes": [
+          {
+            "title": "Meeting Schedule",
+            "text": "Thursday at 2 pm.",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "actions": [],
+        "schedule": [
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "planetarium visit",
+            "when": "Thursday at 10:15 AM"
+          },
+          {
+            "text": "Thursday at 2 pm.",
+            "when": "Thursday at 2 pm.",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "questions": [
+          {
+            "text": "When is the planetarium visit?",
+            "line_ids": [
+              1
+            ]
+          },
+          {
+            "text": "And the telescope workshop?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules + Qwen",
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-choir",
+      "category": "schedule",
+      "passed": false,
+      "missing": [
+        {
+          "group": "schedule",
+          "text": [
+            "rehearsal|practice|रिहर्सल|अभ्यास"
+          ],
+          "when": [
+            "Saturday",
+            "4 pm"
+          ]
+        },
+        {
+          "group": "schedule",
+          "text": [
+            "recording|रिकॉर्डिंग"
+          ],
+          "when": [
+            "Sunday",
+            "9 am"
+          ]
+        }
+      ],
+      "wrong": [],
+      "flagged": 3,
+      "items": 5,
+      "proposal": {
+        "notes": [
+          {
+            "title": "Meeting Schedule",
+            "text": "Choir rehearsal on Saturday evening at 4 PM (line 1)",
+            "line_ids": [
+              1
+            ],
+            "uncertain": true,
+            "reason": "Check the amount, unit or time against the cited speech."
+          }
+        ],
+        "actions": [],
+        "schedule": [
+          {
+            "text": "Saturday evening at :04",
+            "when": "Saturday evening",
+            "line_ids": [
+              1
+            ],
+            "uncertain": true,
+            "reason": "Check the date or time against the cited speech."
+          },
+          {
+            "text": "Sunday morning at :09",
+            "when": "Sunday morning",
+            "line_ids": [
+              1
+            ],
+            "uncertain": true,
+            "reason": "Check the date or time against the cited speech."
+          }
+        ],
+        "questions": [
+          {
+            "text": "Choir rehearsal कब है?",
+            "line_ids": [
+              1
+            ]
+          },
+          {
+            "text": "और recording कब है?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-kiln",
+      "category": "schedule",
+      "passed": false,
+      "missing": [
+        {
+          "group": "schedule",
+          "text": [
+            "kiln|furnace",
+            "inspection|check|inspector"
+          ],
+          "when": [
+            "Wednesday",
+            "3:30 pm"
+          ]
+        }
+      ],
+      "wrong": [],
+      "flagged": 1,
+      "items": 3,
+      "proposal": {
+        "notes": [
+          {
+            "title": "Meeting confirmation",
+            "text": "I'll be there.",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "actions": [],
+        "schedule": [
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "the inspector moved it to",
+            "when": "Wednesday at 3:30 PM",
+            "uncertain": true,
+            "reason": "The second model could not confirm this item from the recording."
+          }
+        ],
+        "questions": [
+          {
+            "text": "Is the kiln inspection still on Monday at noon?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules + Qwen",
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 1,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-regatta",
+      "category": "ownership",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 3,
+      "proposal": {
+        "notes": [],
+        "actions": [
+          {
+            "text": "collect the life jackets",
+            "owner": "Elise",
+            "deadline": "Friday",
+            "line_ids": [
+              1
+            ]
+          },
+          {
+            "text": "print the race maps",
+            "owner": "Omar",
+            "deadline": "Thursday",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "Who has the regatta jobs?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules",
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-puppets",
+      "category": "ownership",
+      "passed": false,
+      "missing": [
+        {
+          "group": "actions",
+          "owner": [
+            "Meera|Mira|मीरा"
+          ],
+          "text": [
+            "puppets|puppet|कठपुतलियाँ|कठपुतलियों",
+            "repair|fix|mend|ठीक|मरम्मत"
+          ]
+        },
+        {
+          "group": "actions",
+          "owner": [
+            "Kunal|कुणाल|कुनाल"
+          ],
+          "text": [
+            "lights|lighting|लाइट्स|लाइट",
+            "test|check|जाँच|चेक"
+          ]
+        }
+      ],
+      "wrong": [],
+      "flagged": 0,
+      "items": 2,
+      "proposal": {
+        "notes": [
+          {
+            "title": "Meeting notes",
+            "text": "Puppets kaun repair karega, Kunal? Nahi, Meera puppets repair karegi. Kunal stage lights test karega.",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "actions": [],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "Puppets kaun repair karega, Kunal?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-orchard",
+      "category": "ownership",
+      "passed": false,
+      "missing": [
+        {
+          "group": "actions",
+          "owner": [
+            "Dev|देव"
+          ],
+          "text": [
+            "deliver|take|send|drop off|bring",
+            "soil|samples",
+            "lab|laboratory"
+          ],
+          "deadline": [
+            "Tuesday"
+          ]
+        }
+      ],
+      "wrong": [],
+      "flagged": 1,
+      "items": 4,
+      "proposal": {
+        "notes": [
+          {
+            "title": "Action",
+            "text": "Dev delivers soil samples to lab",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "text": "Dev delivers soil samples to lab",
+            "owner": null,
+            "deadline": "Tuesday",
+            "line_ids": [
+              1
+            ],
+            "uncertain": true,
+            "reason": "Check the proposed task against the cited speech."
+          }
+        ],
+        "schedule": [
+          {
+            "text": "Tuesday",
+            "when": "Tuesday",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "questions": [
+          {
+            "text": "Did we assign the soil samples to Rosa?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-bindery",
+      "category": "price",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 3,
+      "proposal": {
+        "notes": [
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "Paperback runs from 80 to ₹110 per copy",
+            "title": "Amounts and units"
+          },
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "Hardcover is between 190 and ₹240 per copy",
+            "title": "Amounts and units"
+          }
+        ],
+        "actions": [],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "What did the bindery quote per book?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules",
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-canopy",
+      "category": "price",
+      "passed": false,
+      "missing": [
+        {
+          "group": "notes",
+          "text": [
+            "canopy|tent|शामियाना|कैनोपी",
+            "4000|4k|chaar hazaar",
+            "6000|6k|chhe hazaar",
+            "daily|day|दिन|रोज़|din"
+          ]
+        }
+      ],
+      "wrong": [],
+      "flagged": 1,
+      "items": 3,
+      "proposal": {
+        "notes": [
+          {
+            "title": "Canopy Daily Rent",
+            "text": "Vendor quoted ₹4,000 to ₹6,000 per day for Canopy.",
+            "line_ids": [
+              1
+            ],
+            "uncertain": true,
+            "reason": "Check the date, time or amount against the specific event."
+          }
+        ],
+        "actions": [],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "Canopy ka daily rent kitna hai?",
+            "line_ids": [
+              1
+            ]
+          },
+          {
+            "text": "Teen se paanch hazaar?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-badges",
+      "category": "correction",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 2,
+      "proposal": {
+        "notes": [
+          {
+            "title": "Visitor Badges",
+            "text": "We now have 120 visitor badges in stock.",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "actions": [],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "Should I order 90 visitor badges?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-bus",
+      "category": "correction",
+      "passed": false,
+      "missing": [
+        {
+          "group": "notes",
+          "text": [
+            "shuttle|pickup|pick up|शटल|पिकअप",
+            "gate 5|गेट 5"
+          ]
+        }
+      ],
+      "wrong": [],
+      "flagged": 1,
+      "items": 2,
+      "proposal": {
+        "notes": [
+          {
+            "title": "Shuttle Pickup Location",
+            "text": "Gate 2 is closed; final shuttle pickup at Gate 5",
+            "line_ids": [
+              1
+            ],
+            "uncertain": true,
+            "reason": "Check the name or term against the cited speech."
+          }
+        ],
+        "actions": [],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "Shuttle pickup Gate 2 pe hai na?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-captioning",
+      "category": "questions",
+      "passed": false,
+      "missing": [
+        {
+          "group": "questions",
+          "text": [
+            "auditorium|hall|venue",
+            "captions|captioning|subtitles"
+          ]
+        }
+      ],
+      "wrong": [],
+      "flagged": 3,
+      "items": 4,
+      "proposal": {
+        "notes": [
+          {
+            "title": "Auditorium Caption Support",
+            "text": "Auditorium does not currently support live captions (speaker: ?).",
+            "line_ids": [
+              1
+            ],
+            "uncertain": true,
+            "reason": "Check whether the cited speech negates this claim."
+          }
+        ],
+        "actions": [
+          {
+            "text": "Leave captioner booking on hold",
+            "owner": null,
+            "deadline": null,
+            "line_ids": [
+              1
+            ],
+            "uncertain": true,
+            "reason": "Check the proposed task against the cited speech."
+          }
+        ],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "Does the auditorium support live captions?",
+            "line_ids": [
+              1
+            ],
+            "uncertain": true,
+            "reason": "The second model could not confirm this item from the recording."
+          },
+          {
+            "text": "Has anyone booked a captioner?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 1,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-bicycles",
+      "category": "questions",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 2,
+      "proposal": {
+        "notes": [],
+        "actions": [],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "Rental mein helmet included hai kya?",
+            "line_ids": [
+              1
+            ]
+          },
+          {
+            "text": "Aur deposit refundable hai?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    }
+  ],
+  "after": [
+    {
+      "id": "holdout-planetarium",
+      "category": "schedule",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 4,
+      "proposal": {
+        "notes": [],
+        "actions": [],
+        "schedule": [
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "planetarium visit",
+            "when": "Thursday at 10:15 AM"
+          },
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "telescope workshop",
+            "when": "Thursday at 2 pm"
+          }
+        ],
+        "questions": [
+          {
+            "text": "When is the planetarium visit?",
+            "line_ids": [
+              1
+            ]
+          },
+          {
+            "text": "And the telescope workshop?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules",
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-choir",
+      "category": "schedule",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 4,
+      "proposal": {
+        "notes": [],
+        "actions": [],
+        "schedule": [
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "Choir rehearsal",
+            "when": "शनिवार शाम चार बजे"
+          },
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "recording",
+            "when": "रविवार सुबह नौ बजे"
+          }
+        ],
+        "questions": [
+          {
+            "text": "Choir rehearsal कब है?",
+            "line_ids": [
+              1
+            ]
+          },
+          {
+            "text": "और recording कब है?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules",
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-kiln",
+      "category": "schedule",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 3,
+      "proposal": {
+        "notes": [
+          {
+            "line_ids": [
+              1
+            ],
+            "title": "Attendance reply",
+            "text": "I'll be there."
+          }
+        ],
+        "actions": [],
+        "schedule": [
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "kiln inspection",
+            "when": "Wednesday at 3:30 PM"
+          }
+        ],
+        "questions": [
+          {
+            "text": "Is the kiln inspection still on Monday at noon?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules",
+        "critique": {
+          "model": "qwen3:4b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-regatta",
+      "category": "ownership",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 1,
+      "items": 3,
+      "proposal": {
+        "notes": [],
+        "actions": [
+          {
+            "text": "collect the life jackets",
+            "owner": "Elise",
+            "deadline": "Friday",
+            "line_ids": [
+              1
+            ]
+          },
+          {
+            "text": "print the race maps",
+            "owner": "Omar",
+            "deadline": "Thursday",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "Who has the regatta jobs?",
+            "line_ids": [
+              1
+            ],
+            "uncertain": true,
+            "reason": "The second model could not confirm this item from the recording."
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules",
+        "critique": {
+          "model": "qwen3:4b",
+          "state": "complete",
+          "flagged": 1,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-puppets",
+      "category": "ownership",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 3,
+      "proposal": {
+        "notes": [],
+        "actions": [
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "puppets repair",
+            "owner": "Meera",
+            "deadline": null
+          },
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "stage lights test",
+            "owner": "Kunal",
+            "deadline": null
+          }
+        ],
+        "schedule": [],
+        "questions": [
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "Puppets kaun repair karega, Kunal?"
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules",
+        "critique": {
+          "model": "qwen3:4b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-orchard",
+      "category": "ownership",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 3,
+      "proposal": {
+        "notes": [
+          {
+            "line_ids": [
+              1
+            ],
+            "title": "Availability",
+            "text": "We did, but Rosa is away."
+          }
+        ],
+        "actions": [
+          {
+            "text": "deliver the soil samples to the lab",
+            "owner": "Dev",
+            "deadline": "Tuesday",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "schedule": [],
+        "questions": [
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "Did we assign the soil samples to Rosa?"
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules",
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-bindery",
+      "category": "price",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 3,
+      "proposal": {
+        "notes": [
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "Paperback runs from 80 to ₹110 per copy",
+            "title": "Amounts and units"
+          },
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "Hardcover is between 190 and ₹240 per copy",
+            "title": "Amounts and units"
+          }
+        ],
+        "actions": [],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "What did the bindery quote per book?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules",
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-canopy",
+      "category": "price",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 2,
+      "items": 3,
+      "proposal": {
+        "notes": [
+          {
+            "line_ids": [
+              1
+            ],
+            "title": "Quoted daily rate",
+            "text": "Canopy · vendor ne ₹4,000 se ₹6,000 per day bola hai."
+          }
+        ],
+        "actions": [],
+        "schedule": [],
+        "questions": [
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "Canopy ka daily rent kitna hai?",
+            "uncertain": true,
+            "reason": "The second model could not confirm this item from the recording."
+          },
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "Teen se paanch hazaar?",
+            "uncertain": true,
+            "reason": "The second model could not confirm this item from the recording."
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules",
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 2,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-badges",
+      "category": "correction",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 2,
+      "proposal": {
+        "notes": [
+          {
+            "title": "Visitor Badges",
+            "text": "We now have 120 visitor badges in stock.",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "actions": [],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "Should I order 90 visitor badges?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-bus",
+      "category": "correction",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 3,
+      "proposal": {
+        "notes": [
+          {
+            "line_ids": [
+              1
+            ],
+            "title": "Update",
+            "text": "Gate 2 band hai."
+          },
+          {
+            "line_ids": [
+              1
+            ],
+            "title": "Update",
+            "text": "Shuttle ka final pickup Gate 5 pe hai."
+          }
+        ],
+        "actions": [],
+        "schedule": [],
+        "questions": [
+          {
+            "line_ids": [
+              1
+            ],
+            "text": "Shuttle pickup Gate 2 pe hai na?"
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules",
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-captioning",
+      "category": "questions",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 4,
+      "proposal": {
+        "notes": [
+          {
+            "text": "Has anyone booked a captioner? No, nobody has.",
+            "title": "Reply",
+            "line_ids": [
+              1
+            ]
+          },
+          {
+            "line_ids": [
+              1
+            ],
+            "title": "On hold",
+            "text": "Let's leave the booking on hold."
+          }
+        ],
+        "actions": [],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "Does the auditorium support live captions?",
+            "line_ids": [
+              1
+            ]
+          },
+          {
+            "text": "Has anyone booked a captioner?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "engine": "Speech rules",
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    },
+    {
+      "id": "holdout-bicycles",
+      "category": "questions",
+      "passed": true,
+      "missing": [],
+      "wrong": [],
+      "flagged": 0,
+      "items": 2,
+      "proposal": {
+        "notes": [],
+        "actions": [],
+        "schedule": [],
+        "questions": [
+          {
+            "text": "Rental mein helmet included hai kya?",
+            "line_ids": [
+              1
+            ]
+          },
+          {
+            "text": "Aur deposit refundable hai?",
+            "line_ids": [
+              1
+            ]
+          }
+        ],
+        "corrections": [],
+        "critique": {
+          "model": "qwen2.5:1.5b",
+          "state": "complete",
+          "flagged": 0,
+          "omission": false
+        }
+      }
+    }
+  ]
+}
