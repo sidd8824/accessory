@@ -358,6 +358,23 @@ window.SpeechPilot = (() => {
         input.dir = "auto";
         label.append(info, input);
         body.append(label);
+        if (line.original_text && line.original_text !== line.text) {
+          const restore = document.createElement("button");
+          restore.className = "btn";
+          restore.textContent = "Restore original amount";
+          restore.onclick = () => {
+            const amount = line.text.match(/₹[\d,]+(?=[.!?]?\s*$)/u);
+            if (!amount) return;
+            const original = line.original_text.slice(amount.index).replace(/[.!?]?\s*$/, "");
+            const at = input.value.lastIndexOf(amount[0]);
+            if (at >= 0 && /^[.!?]?\s*$/.test(input.value.slice(at + amount[0].length))) {
+              input.setRangeText(original, at, at + amount[0].length, "preserve");
+              trackChanges();
+              restore.remove();
+            } else WM.toast("Amount already edited. Check the final wording.");
+          };
+          body.append(restore);
+        }
         const matches = suggestions(line.text);
         const learned = matches.filter(m => m.auto);
         // Track each occurrence so Undo never changes an already-correct name.

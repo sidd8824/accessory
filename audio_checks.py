@@ -126,3 +126,62 @@ def compare(lines, indices, readings):
                 second = " ".join(b[max(0, u-2):u+5]) or "…"
                 lines[i]["warnings"].append(f"Readings differ. Qwen “{first}” / Whisper Turbo “{second}”")
     return covered
+
+
+# A clipped, unitless amount can be a fragment of a much longer spoken price.
+# Only compare a complete, named money statement against the same named statement.
+PRICE_LABEL = r"(?P<label>(?:the )?(?:budget|price|cost|fee|rent|quote) for [a-z]+(?: [a-z]+){0,4} is) "
+_SHORT_PRICE = re.compile(r"(?:^|(?<=[.!?])\s+)" + PRICE_LABEL +
+                          rf"(?P<amount>\d{{1,3}}|{'|'.join(NUM)})(?=[.!?]?(?:\s*$))", re.I)
+_RUPEE_PRICE = re.compile(PRICE_LABEL + r"(?:(?:₹|rs\.?|inr)\s*(?P<prefix>[\d,]+)|"
+                           r"(?P<suffix>[\d,]+)\s+rupees?)[.!?]?", re.I)
+
+
+def price_reading(segments, line, label):
+    matches = []
+    for segment in segments:
+        if segment["start_ms"] >= line["end_ms"] or segment["end_ms"] <= line["start_ms"]:
+            continue
+        if label not in segment["text"].casefold():
+            continue
+        hit = _RUPEE_PRICE.fullmatch(segment["text"].strip())
+        if (not hit or hit["label"].casefold() != label
+                or any(w != NUMBER_WARNING for w in segment.get("warnings", []))):
+            return
+        digits = hit["prefix"] or hit["suffix"]
+        if not re.fullmatch(r"\d{4,9}|\d{1,3}(?:,\d{3}){1,2}", digits):
+            return
+        matches.append((int(digits.replace(",", "")), segment))
+    if len(matches) == 1:
+        return matches[0]
+
+
+def price_candidates(lines, readings):
+    for line in lines:
+        match = _SHORT_PRICE.search(line["text"])
+        if not match or line.get("speaker") in ("Unclear", "Mixed / unclear"):
+            continue
+        label = match["label"].casefold()
+        if sum(l["text"].casefold().count(label) for l in lines) != 1:
+            continue
+        reading = price_reading(readings, line, label)
+        if reading:
+            yield line, match, reading
+
+
+def compare_price(candidate, segments):
+    line, match, (amount, turbo) = candidate
+    other = price_reading(segments, line, match["label"].casefold())
+    if not other or other[0] != amount:
+        return False
+    small = other[1]
+    if max(turbo["start_ms"], small["start_ms"]) >= min(turbo["end_ms"], small["end_ms"]):
+        return False
+    start, end = match.span("amount")
+    raw = line["text"]
+    line["original_text"] = raw
+    line["text"] = raw[:start] + f"₹{amount:,}" + raw[end:]
+    line["warnings"].append(
+        f"Check {match['label']} ₹{amount:,}. Qwen heard “{match['amount']}”. "
+        "Whisper Turbo and Small agree on the rupee amount.")
+    return True

@@ -268,3 +268,33 @@ class SharedPassageTests(unittest.TestCase):
         lines = [line("Please"), line("send this", 1000,2000)]
         compare(lines,[0,1],[line("Please do not send this",0,2000)])
         self.assertTrue(all(l["warnings"] for l in lines))
+
+
+class PriceRecoveryTests(unittest.TestCase):
+    def test_two_matching_prices_keep_original_and_warning(self):
+        from audio_checks import price_candidates, compare_price
+        line = SelectiveChecks.line
+        raw = "When is lunch? The budget for travel is sixty."
+        source = line(raw)
+        turbo = line("The budget for travel is Rs. 23,000.")
+        candidate, = price_candidates([source], [turbo])
+        self.assertTrue(compare_price(candidate, [line("The budget for travel is 23000 rupees.")]))
+        self.assertEqual(source["text"], "When is lunch? The budget for travel is ₹23,000.")
+        self.assertEqual(source["original_text"], raw)
+        self.assertIn("sixty", source["warnings"][-1])
+
+    def test_no_price_override_on_conflicts(self):
+        from audio_checks import price_candidates, compare_price
+        line = SelectiveChecks.line
+        raw = "The cost for tiles is fifty."
+        source = line(raw)
+        turbo = line("The cost for tiles is ₹15,000.")
+        candidate, = price_candidates([source], [turbo])
+        for other in (line("The cost for tiles is $15,000."), line("The cost for tiles is ₹16,000."),
+                      line("The cost for paint is ₹15,000."), line(turbo["text"], 1000, 2200),
+                      dict(turbo, warnings=["Weak speech recognition"])):
+            self.assertFalse(compare_price(candidate, [other]))
+            self.assertEqual(source["text"], raw)
+        for lines in ([source,source], [line("The cost for tiles is fifty dollars.")],
+                      [line("The cost for tiles is ₹50.")], [line("The cost for tiles is not fifty.")]):
+            self.assertFalse(list(price_candidates(lines, [turbo])))

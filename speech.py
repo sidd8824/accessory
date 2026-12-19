@@ -401,6 +401,17 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
     for i in targets - covered:
         lines[i]["warnings"].append("No Whisper Turbo comparison. Review audio manually.")
     if readings:
+        from audio_checks import price_candidates, compare_price
+        candidates = list(price_candidates(lines, readings))
+        # One extra local reading under the existing shared verification deadline.
+        if candidates and duration <= 45000 and "small" in models() and time.monotonic() < deadline:
+            try:
+                extra = analyze(audio, model="small", language=check_language, retry=False,
+                                deadline=deadline)["segments"]
+                for candidate in candidates:
+                    compare_price(candidate, extra)
+            except (RuntimeError, ValueError, OSError, wave.Error, subprocess.SubprocessError):
+                report["notices"].append("Additional price check unavailable. Review the amount.")
         readings.sort(key=lambda s: s["start_ms"])
         for i, line in enumerate(readings, 1):
             line["id"] = i
