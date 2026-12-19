@@ -19,6 +19,11 @@ def review(result, lines, request):
     proposals = [dict(index=i, group=group, **{k: v for k,v in item.items()
                       if k in ("text","title","owner","deadline","when","line_ids","answer","status")})
                  for i,(group,item) in enumerate(items)]
+    # The model checks quoted speech. The status label is derived by the
+    # deterministic reply matcher and checked independently in audit().
+    for proposal in proposals:
+        if proposal.pop("status", None) == "Unresolved":
+            proposal["text"] += " " + proposal.pop("answer")
     content = json.dumps(dict(transcript=transcript, proposals=proposals), ensure_ascii=False)
     # Use the larger reviewer to disambiguate competing owners or changed
     # schedules. Generated notes always get a different model as critic.
@@ -29,6 +34,7 @@ def review(result, lines, request):
     multi_turn = len(result.get("schedule", [])) > 1 and any(
         len(item.get("line_ids", [])) > 1 for item in result.get("schedule", []))
     complex_rules = result.get("engine") == "Speech rules" and (len(owners) > 1 or shifted or multi_turn)
+    unresolved = any(q.get("status") == "Unresolved" for q in result.get("questions", []))
     model = "qwen3:4b" if complex_rules else MODEL
     metadata = result["critique"] = dict(model=model, state="unavailable")
     if len(content) > 10000 or len(items) > 40:
@@ -40,6 +46,11 @@ def review(result, lines, request):
                 format=dict(type="object", properties=fields, required=list(fields), additionalProperties=False),
                 options=dict(temperature=0, num_ctx=8192, num_predict=480),
                 messages=[dict(role="system",content=PROMPT), dict(role="user",content=content)])
+    if unresolved:
+        body["messages"][0]["content"] += (
+            " For questions, check whether the question was asked and the reply was quoted accurately."
+            " Unresolved means the speaker did not know the answer, including Hindi 'pata nahi'."
+            " No external answer is required.")
     if model != MODEL:
         body["think"] = False
     try:

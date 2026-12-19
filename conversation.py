@@ -5,7 +5,7 @@ from spoken_sections import sections
 from speech_facts import DAY, INVALID_OWNER, normalize, structured_facts, NUM
 
 BOUNDARY = re.compile(r"(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\b[ap]\.)(?<=[?!।。;.])\s+(?=\S)", re.I)
-FILLER = re.compile(r"(?:quick update|just an update|good point|एक सवाल है|एक प्रश्न है|one question|ek sawaal hai|yes|okay|ok|haan|हाँ|hmm|thanks|thank you)[.!।]*", re.I)
+FILLER = re.compile(r"(?:quick update|just an update|good point|एक सवाल है|एक प्रश्न है|one question|ek doubt hai|ek sawaal hai|yes|okay|ok|haan|हाँ|hmm|thanks|thank you)[.!।]*", re.I)
 NO_SEND = re.compile(r"(?:please )?(?:do not|don['’]t|never) send (?:the |that |this |an? )?(?:progress |status |follow-up )?(?:e-?mail|message|reply)(?: yet)?[.!]?", re.I)
 CONFLICT = re.compile(r"\b(?:actually|cancel|instead|ignore|correction|make that|sorry|earlier|revised|"
                       r"rescheduled|maybe|unless|possibly|tentative|perhaps|if|not|never|nahi|no longer)\b|नहीं|मत ", re.I)
