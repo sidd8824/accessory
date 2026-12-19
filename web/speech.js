@@ -11,7 +11,7 @@ window.SpeechPilot = (() => {
   const learning = () => !WM.prefs().private && WM.get("learnTerms", true) === true;
   const pending = () => learning() ? WM.get("termPairs", []) : [];
   const segmenter = Intl.Segmenter && new Intl.Segmenter(undefined, { granularity: "word" });
-  const numberWords = new Set(`zero one two three four five six seven eight nine ten eleven twelve thirteen
+  const protectedWords = new Set(`zero one two three four five six seven eight nine ten eleven twelve thirteen
     fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety
     hundred thousand million billion lakh crore शून्य एक दो तीन चार पाँच पांच छह सात आठ नौ दस सौ हजार हज़ार लाख करोड़
     not no yes never now later before after on off send sent cancel approve reject can cannot do did
@@ -20,6 +20,23 @@ window.SpeechPilot = (() => {
     सोमवार मंगलवार बुधवार गुरुवार शुक्रवार शनिवार रविवार बजे दिन महीने साल घंटे रुपये
     वन टू थ्री फोर फाइव सिक्स सेवन एट नाइन टेन`.split(/\s+/));
 
+  // Reject changes of meaning such as swapping unrelated task owners.
+  function spellingVariant(before, after) {
+    const latin = word => /^\p{Script=Latin}+$/u.test(word);
+    const devanagari = word => /^\p{Script=Devanagari}+$/u.test(word);
+    if ((devanagari(before) && latin(after)) || (latin(before) && devanagari(after)))
+      return before.length >= 3 && after.length >= 3;
+    const a = Array.from(before.toLowerCase()), b = Array.from(after.toLowerCase());
+    const limit = Math.max(a.length, b.length) >= 6 ? 2 : 1;
+    if (Math.abs(a.length - b.length) > limit) return false;
+    let row = Array.from({length:b.length + 1}, (_, j) => j);
+    for (const x of a) {
+      const next = [row[0] + 1];
+      b.forEach((y, j) => next.push(Math.min(next[j] + 1, row[j+1] + 1, row[j] + (x !== y))));
+      row = next;
+    }
+    return row[b.length] <= limit;
+  }
   // Only one aligned word may change. Never persist either line or nearby context.
   function correction(before, after) {
     if (!segmenter || before === after) return;
@@ -31,13 +48,14 @@ window.SpeechPilot = (() => {
     const pair = [original[i], edited[i]].map(word => word.replace(/^[“"'(]+|[”"'),.!?।]+$/gu, ""));
     if (pair[0] === pair[1] || pair.some(word =>
       !/^\p{L}[\p{L}\p{M}]{1,39}$/u.test(word) ||
-      numberWords.has(word.toLowerCase()) || [...segmenter.segment(word)].length !== 1)) return;
-    return pair;
+      protectedWords.has(word.toLowerCase()) || [...segmenter.segment(word)].length !== 1)) return;
+    if (spellingVariant(...pair)) return pair;
   }
-  function learnEdits(lines, fields) {
+  function learnEdits(lines, fields, undo) {
     if (!learning()) return;
     const edits = new Map();
     fields.forEach((field, i) => {
+      if (suggestions(lines[i].text).some(m => undo.has(m.heard))) return;
       const baseline = field.defaultValue;
       if (field.value === baseline) return;
       // A manually reverted replacement should not recur on the next recording.
@@ -125,7 +143,7 @@ window.SpeechPilot = (() => {
   }
   function suggestions(text) {
     return vocabulary().flatMap(([heard, saved, mode]) => {
-      if (mode === "auto" && !learning()) return [];
+      if (mode === "auto" && (!learning() || !spellingVariant(heard, saved))) return [];
       const literal = heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const pattern = new RegExp("(?<![\\p{L}\\p{M}\\p{N}])" + literal + "(?![\\p{L}\\p{M}\\p{N}])", mode === "auto" ? "gu" : "giu");
       return text.search(pattern) < 0 ? [] : [{ heard, saved, pattern, auto: mode === "auto" }];
@@ -342,15 +360,29 @@ window.SpeechPilot = (() => {
         body.append(label);
         const matches = suggestions(line.text);
         const learned = matches.filter(m => m.auto);
-        // Replace original matches in one pass, never feed one replacement into another.
-        function applyLearned() {
-          const changes = learned.filter(m => !undo.has(m.heard)).flatMap(m =>
-            [...line.text.matchAll(m.pattern)].map(hit => ({ ...m, index: hit.index })));
-          input.value = changes.sort((a,b) => b.index - a.index).reduce((text, change) =>
-            text.slice(0, change.index) + change.saved + text.slice(change.index + change.heard.length), line.text);
-          input.defaultValue = input.value;
+        // Track each occurrence so Undo never changes an already-correct name.
+        let spans = learned.flatMap(m => [...line.text.matchAll(m.pattern)]
+          .map(hit => ({ ...m, start: hit.index }))).sort((a,b) => a.start - b.start);
+        let delta = 0;
+        for (const span of spans) {
+          span.start += delta;
+          input.setRangeText(span.saved, span.start, span.start + span.heard.length, "preserve");
+          delta += span.saved.length - span.heard.length;
         }
-        applyLearned();
+        let previous = input.defaultValue = input.value;
+        function trackChanges() {
+          const next = input.value;
+          if (previous === next) return;
+          let start = 0, end = previous.length, shift = next.length - end;
+          while (start < end && previous[start] === next[start]) start++;
+          while (end > start && end + shift > start && previous[end-1] === next[end+shift-1]) end--;
+          spans = spans.filter(span => {
+            if (span.start >= end) { span.start += shift; return true; }
+            return span.start + span.saved.length <= start;
+          });
+          previous = next;
+        }
+        input.addEventListener("input", trackChanges);
         for (const { heard, saved, pattern, auto } of matches) {
           const apply = document.createElement("button");
           apply.className = "btn";
@@ -370,17 +402,18 @@ window.SpeechPilot = (() => {
           apply.textContent = "Use " + saved + " for " + heard;
           apply.onclick = () => {
             input.value = input.value.replace(pattern, () => saved);
+            trackChanges();
             apply.remove();
           };
           body.append(apply);
         }
         input.revertLearned = heard => {
-          if (!learned.some(m => m.heard === heard)) return;
-          if (input.value === input.defaultValue) return applyLearned();
-          // Preserve other edits when reverting a learned name.
-          const saved = learned.find(m => m.heard === heard).saved;
-          const token = new RegExp("(?<![\\p{L}\\p{M}\\p{N}])" + saved + "(?![\\p{L}\\p{M}\\p{N}])", "gu");
-          if (line.text.search(token) < 0) input.value = input.value.replace(token, () => heard);
+          trackChanges();
+          for (const span of [...spans].reverse()) {
+            if (span.heard !== heard) continue;
+            input.setRangeText(heard, span.start, span.start + span.saved.length, "preserve");
+            trackChanges();
+          }
         };
         return input;
       });
@@ -394,8 +427,8 @@ window.SpeechPilot = (() => {
         if (!segments.length) return WM.toast("Keep at least one line or discard this recording.");
         result = segments;
         if (optedIn && learning()) {
+          learnEdits(report.segments, fields, undo);
           for (const heard of undo) removeTerm(heard);
-          learnEdits(report.segments, fields);
         }
         dialog.close();
       };

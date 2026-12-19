@@ -55,7 +55,7 @@ const { chromium } = require("playwright-core");
     assert.equal(await finish(), null);
     assert.deepEqual(await pairs(), []);
     await review([edit, edit, ["Pay १२", "Pay १३"], ["two", "three"], ["ID42", "ID43"],
-      ["Replace this sentence", "Completely different text"], ["Mary", "Mary Jane"], ["明天去北京", "明天去上海"]]);
+      ["Pay Rahul", "Pay Priya"], ["Friday", "Sunday"], ["no", "yes"], ["Replace this sentence", "Completely different text"], ["Mary", "Mary Jane"], ["明天去北京", "明天去上海"]]);
     await finish();
     assert.deepEqual(await pairs(), [["Sarma", "Sharma", 1]]);
     await page.reload();
@@ -83,6 +83,14 @@ const { chromium } = require("playwright-core");
     }
     await page.reload();
     await learned("Sarma and Sarmana", "Sharma and Sarmana");
+    await page.evaluate(() => {
+      window.result = SpeechPilot.review({segments: [{id:1, text:"Sharma and Sarma", warnings:[], start_ms:0}]}, new Blob());
+    });
+    await page.locator("#speech-lines textarea").fill("Today Sharma and Sharma");
+    await page.click("#speech-lines button:text('Undo')");
+    assert.equal(await page.locator("#speech-lines textarea").inputValue(), "Today Sharma and Sarma");
+    await page.click("#speech-cancel");
+    await finish();
     await learned("Sarma", "Sharma", true, true);
     await learned("Sarma", "Sharma");
     await page.evaluate(() => WM.update({private:true}));
