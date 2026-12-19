@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from agent_api import run_agent
 from api.evaluate import handler as EvaluateHandler
-from recording import MAX_AUDIO_BYTES, MAX_JSON_BYTES, propose_notes, recording_status
+from recording import MAX_AUDIO_BYTES, MAX_JSON_BYTES, reviewed_notes, recording_status
 from speech import transcribe_checked
 
 
@@ -55,7 +55,7 @@ class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
             elif path == "/api/agent":
                 result = run_agent(json.loads(payload))
             else:
-                result = propose_notes(json.loads(payload))
+                result = reviewed_notes(json.loads(payload))
             return self.send_json(200, result)
         except RecursionError:
             return self.send_json(400, {"error": "Input nesting exceeds the supported limit."})

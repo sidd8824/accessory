@@ -22,3 +22,20 @@ class EvidenceTests(unittest.TestCase):
 
     def test_right_event_remains_supported(self):
         self.assertFalse(mismatch(dict(text="Travel ₹12,500"), "Budget ₹50,000. Travel ₹12,500."))
+
+    def test_critic_can_only_flag(self):
+        import json
+        import note_critic
+        def check(decision):
+            def request(path, timeout, body):
+                self.assertNotEqual(body["model"], recording.MODEL)
+                return dict(done=True, done_reason="stop", message=dict(content=json.dumps(decision)))
+            lines = [dict(id=1, text="Review at noon.")]
+            raw = dict(notes=[dict(text="Review at noon.", line_ids=[1]),
+                              dict(text="Review at five.", line_ids=[1], uncertain=True, reason="Clock")])
+            return note_critic.review(raw, lines, request)
+        result = check(dict(supported_0=False, supported_1=True, omission=True))
+        self.assertTrue(result["notes"][0]["uncertain"])
+        self.assertEqual(result["notes"][1]["reason"], "Clock")
+        self.assertEqual(result["critique"]["state"], "complete")
+        self.assertEqual(check({"supported_0":"yes"})["critique"]["state"], "unavailable")

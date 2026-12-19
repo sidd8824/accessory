@@ -141,7 +141,7 @@ def main():
         counts = totals[category]
         counts.update(cases=1, expected=len(case["expected"]))
         try:
-            result = recording.propose_notes({"segments": [{"id": 1, "text": case["text"]}],
+            result = recording.reviewed_notes({"segments": [{"id": 1, "text": case["text"]}],
                                               "questions": True})
             row = score(case, result)
             counts.update(passed=int(row["passed"]), hits=len(case["expected"])-len(row["missing"]),
