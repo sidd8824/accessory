@@ -298,3 +298,42 @@ class PriceRecoveryTests(unittest.TestCase):
         for lines in ([source,source], [line("The cost for tiles is fifty dollars.")],
                       [line("The cost for tiles is ₹50.")], [line("The cost for tiles is not fifty.")]):
             self.assertFalse(list(price_candidates(lines, [turbo])))
+
+
+class OverlapReviewTests(unittest.TestCase):
+    def report(self):
+        return dict(duration_ms=1000, notices=[], segments=[dict(id=1, start_ms=0, end_ms=800,
+                    text="Submit by Friday.", warnings=["Possible missing speech. Check deadline."])])
+
+    def test_optional_runtime_absent(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as folder, patch.object(speech, "CACHE", Path(folder)):
+            report = self.report()
+            speech._overlap_review(report, wav(), "turbo", 0)
+            self.assertIn("unavailable", report["notices"][0])
+            self.assertEqual(len(report["segments"]), 1)
+
+    def test_only_one_new_question_and_no_inferred_reply(self):
+        from tempfile import TemporaryDirectory
+        import time
+        def fake_run(args, **options):
+            if len(args) == 4:
+                for index in (0,1):
+                    (Path(args[2]) / f"track{index}.wav").touch()
+        with TemporaryDirectory() as folder, patch.object(speech, "CACHE", Path(folder)):
+            root = Path(folder) / "separation"
+            (root / "env/bin").mkdir(parents=True)
+            (root / "env/bin/python").touch()
+            (root / "conv_tasnet_base_libri2mix.pt").touch()
+            report = self.report()
+            def part(text, start=100, warnings=None):
+                return dict(start_ms=start, end_ms=950, text=text, warnings=warnings or [])
+            parts = [part("When is lunch?", 900), part("Send the report."), part("When is it?", 100, ["Weak"]),
+                     part("When is the workshop?"), part("When is the review?")]
+            with patch.object(speech.subprocess, "run", fake_run), patch.object(speech, "_read_whisper", return_value=parts):
+                speech._overlap_review(report, wav(), "turbo", time.monotonic()+5)
+            self.assertEqual(len(report["segments"]), 2)
+            question = report["segments"][-1]
+            self.assertEqual(question["text"], "When is the workshop?")
+            self.assertTrue(question["warnings"])
+            self.assertEqual(question["id"], 2)

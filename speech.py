@@ -350,6 +350,45 @@ def _clip(audio, start, end, duration):
     return out.getvalue()
 
 
+def _overlap_review(report, audio, turbo, deadline):
+    """Only suggest a missing question. Never infer an answer from another track."""
+    lines = report["segments"]
+    risky = [line for line in lines if any(w.startswith("Possible missing speech") for w in line["warnings"])]
+    if not risky or len(lines) >= 400:
+        return
+    root = CACHE / "separation"
+    python, weights = root / "env/bin/python", root / "conv_tasnet_base_libri2mix.pt"
+    if not python.is_file() or not weights.is_file():
+        report["notices"].append("Voice separation unavailable. Check overlapping speech.")
+        return
+    with TemporaryDirectory(prefix="wingman-voices-") as folder:
+        path = Path(folder)
+        (path / "mixed.wav").write_bytes(audio)
+        def run(args):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError()
+            subprocess.run(args, timeout=remaining, check=True, capture_output=True)
+        run([python, Path(__file__).with_name("separate_voice.py"), path, weights])
+        tracks = sorted(path.glob("track*.wav"))
+        if len(tracks) != 2:
+            return
+        run(_whisper_args(tracks, turbo, "en"))
+        for track in tracks:
+            for part in _read_whisper(track, 0, report["duration_ms"]):
+                phrase = part["text"]
+                if (part["warnings"] or not re.fullmatch(
+                        r"(?:When|What|Why|Where|Who|How|Is|Are|Can|Did|Does|Do) [A-Za-z ',]{4,100}[?]", phrase)
+                        or phrase.casefold() in " ".join(l["text"] for l in lines).casefold()
+                        or not any(part["start_ms"] < l["end_ms"] and part["end_ms"] > l["start_ms"] for l in risky)):
+                    continue
+                part.update(id=len(lines)+1, warnings=["Possible question from overlapping voices. Check wording and answer."])
+                # Append as an independent review line, never next to a possible reply.
+                lines.append(part)
+                report["notices"].append("Voice separation found a possible question. Check it against the audio.")
+                return
+
+
 def transcribe_checked(audio, *, model, language, speakers, preview, verify=False):
     """Recheck selected final Qwen passages locally, keeping original timestamps."""
     from audio_checks import CHECK_SECONDS, MAX_CLIP_MS, MAX_CLIPS, compare, review_clips
@@ -436,6 +475,10 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
                             report["segments"] = chosen
                             for i, item in enumerate(chosen, 1):
                                 item["id"] = i
+                            try:
+                                _overlap_review(report, audio, turbo, deadline)
+                            except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
+                                report["notices"].append("Voice separation failed. Check overlapping speech.")
                 except (RuntimeError, ValueError, OSError, wave.Error, subprocess.SubprocessError):
                     report["notices"].append("Additional local reading unavailable.")
         report["verification"] = dict(segments=readings, model="turbo", duration_ms=duration,

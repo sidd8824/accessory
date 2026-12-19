@@ -137,6 +137,17 @@ Open [Record](http://127.0.0.1:8000) and allow the microphone, or import a brows
 
 **Browser mode** runs on the hosted site or when the local speech engine is unavailable. It downloads Transformers.js from jsDelivr and multilingual Whisper Base weights from Hugging Face on first use. The browser needs network access for these assets and enough RAM for WebAssembly inference. The recorder processes audio on the device. Simple rules select up to twelve short excerpts and flag likely actions, decisions, commands, dates and optional questions. Expect omissions, especially with mixed languages, names and poor punctuation. This mode does not run Qwen. The setting controls the Questions section, not redaction of spoken questions.
 
+**Optional local overlap check** runs only on short, verified Qwen 1.7B recordings with automatic language detection and speaker labels off. When both Whisper readings restore a missing price beside a suspicious deadline, Wingman tries to separate two voices and check for an omitted English question. A candidate appears at the end of review with its original timestamp. The Questions setting controls inclusion in notes. Check the audio for the answer and date. The separated tracks are temporary and the check shares the existing verification timeout.
+
+To install the optional worker on an Apple Silicon Mac with Python 3.12, run these commands once. The worker loads the downloaded weights offline.
+
+```sh
+root="$HOME/.cache/wingman/separation"
+python3.12 -m venv "$root/env"
+"$root/env/bin/pip" install --only-binary=:all: torch==2.8.0 torchaudio==2.8.0 numpy
+curl -fL https://download.pytorch.org/torchaudio/models/conv_tasnet_base_libri2mix.pt -o "$root/conv_tasnet_base_libri2mix.pt"
+```
+
 If you are using the CLI installed in the Wingman cache, start it in a separate Terminal window:
 
 ```sh
