@@ -5,6 +5,42 @@ window.SpeechPilot = (() => {
     session;
   const fields = ["speech-model", "speech-language", "speech-review", "speech-speakers", "speech-live"];
   const key = "wingman.speech.settings";
+  function vocabulary() {
+    return WM.prefs().private ? [] : WM.get("vocabulary", []);
+  }
+  function drawTerms() {
+    by("vocab").hidden = WM.prefs().private;
+    const list = by("terms");
+    list.replaceChildren();
+    for (const [heard, saved] of vocabulary()) {
+      const remove = document.createElement("button");
+      remove.className = "btn";
+      remove.textContent = heard + " → " + saved + " · Remove";
+      remove.onclick = () => {
+        if (!WM.prefs().private) WM.set("vocabulary", vocabulary().filter(([h]) => h !== heard));
+        drawTerms();
+      };
+      list.append(remove);
+    }
+  }
+  by("preferences").addEventListener("toggle", drawTerms);
+  by("save-term").onclick = () => {
+    const heard = by("heard-term").value.trim(), saved = by("saved-term").value.trim();
+    if (WM.prefs().private || !heard || !saved || heard === saved) return WM.toast("Enter two different spellings.");
+    const terms = vocabulary().filter(([h]) => h !== heard);
+    if (terms.length >= 200) return WM.toast("Remove a spelling before adding another.");
+    if (WM.set("vocabulary", [...terms, [heard, saved]])) {
+      by("heard-term").value = by("saved-term").value = "";
+      drawTerms();
+    }
+  };
+  function suggestions(text) {
+    return vocabulary().flatMap(([heard, saved]) => {
+      const literal = heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const pattern = new RegExp("(?<![\\p{L}\\p{M}\\p{N}])" + literal + "(?![\\p{L}\\p{M}\\p{N}])", "giu");
+      return text.search(pattern) < 0 ? [] : [{ heard, saved, pattern }];
+    });
+  }
   function remember() {
     if (WM.prefs().private) return;
     try {
@@ -205,6 +241,16 @@ window.SpeechPilot = (() => {
         input.dir = "auto";
         label.append(info, input);
         body.append(label);
+        for (const { heard, saved, pattern } of suggestions(line.text)) {
+          const apply = document.createElement("button");
+          apply.className = "btn";
+          apply.textContent = "Use " + saved + " for " + heard;
+          apply.onclick = () => {
+            input.value = input.value.replace(pattern, () => saved);
+            apply.remove();
+          };
+          body.append(apply);
+        }
         return input;
       });
       let result = null;
@@ -232,5 +278,5 @@ window.SpeechPilot = (() => {
       dialog.scrollTop = 0;
     });
   }
-  return { configure, options, run, start, pause, stop, review };
+  return { configure, suggestions, options, run, start, pause, stop, review };
 })();

@@ -162,6 +162,14 @@
         ><input type="checkbox" id="speech-review" />Review temporary transcript before notes</label
       >
       <label class="check"><input type="checkbox" id="questions" />Save questions in notes</label>
+      <details id="vocab">
+        <summary>Personal vocabulary</summary>
+        <p>Confirm names or terms here. Matching suggestions appear during transcript review on this browser.</p>
+        <label>As heard<input id="heard-term" maxlength="60" placeholder="सर्मा" /></label>
+        <label>Preferred spelling<input id="saved-term" maxlength="60" placeholder="Sharma" /></label>
+        <button type="button" class="btn" id="save-term">Remember spelling</button>
+        <div id="terms"></div>
+      </details>
       <div id="dev-controls" class="stack" hidden>
         <label class="check"><input id="dev-enabled" type="checkbox" autocomplete="off" />Developer Testing Mode</label>
         <small class="subtle">This tab saves original audio, transcripts, settings, notes and errors on this Mac. Stays on through reloads in this tab. Compares installed speech models. Use with consent. Unencrypted test copies expire after 24 hours while the server runs. Private mode turns testing off.</small>

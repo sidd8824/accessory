@@ -823,7 +823,7 @@ async function processAudio() {
         await DevRuns.compare(pending, pcm);
       }
       if (!report.segments.length) throw new Error("No speech detected.");
-      if (opts.review || opts.speakers || report.segments.some((s) => s.warnings.length)) {
+      if (opts.review || opts.speakers || report.segments.some((s) => s.warnings.length || SpeechPilot.suggestions(s.text).length)) {
         const revised = await SpeechPilot.review(report, blob);
         if (!revised) return discardRun();
         report.segments = revised;
