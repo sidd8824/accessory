@@ -42,26 +42,33 @@ window.SpeechPilot = (() => {
     const norm = phoneticNorm(word);
     return norm[0] + norm.slice(1).replace(/[aeiou]/g, "");
   }
-  // Reject changes of meaning such as swapping unrelated task owners.
-  function spellingVariant(before, after) {
+  function learnMode(before, after) {
+    if (joinedName(before, after)) return "auto";
     const latin = word => /^\p{Script=Latin}+$/u.test(word);
     const devanagari = word => /^\p{Script=Devanagari}+$/u.test(word);
     if ((devanagari(before) && latin(after)) || (latin(before) && devanagari(after)))
-      return before.length >= 3 && after.length >= 3;
+      return before.length >= 3 && after.length >= 3 ? "auto" : null;
     const a = Array.from(before.toLowerCase()), b = Array.from(after.toLowerCase());
     const limit = Math.max(a.length, b.length) >= 6 ? 2 : 1;
-    if (Math.abs(a.length - b.length) <= limit && editDistance(a, b) <= limit) return true;
-    // Allow explicit proper-noun phonetic/truncated ASR variants (e.g. Shreya/Sreans -> Shreyansh, Dipra -> Deepraj).
+    if (Math.abs(a.length - b.length) <= limit && editDistance(a, b) <= limit) return "auto";
     if (/^[A-Z][a-z]{3,29}$/.test(before) && /^[A-Z][a-z]{3,29}$/.test(after) &&
         !protectedWords.has(before.toLowerCase()) && !protectedWords.has(after.toLowerCase())) {
       const na = phoneticNorm(before), nb = phoneticNorm(after);
-      if (na[0] !== nb[0] || Math.abs(before.length - after.length) > 4) return false;
+      if (na[0] !== nb[0] || Math.abs(before.length - after.length) > 4) return null;
       const ka = consonantKey(before), kb = consonantKey(after);
-      if (ka.length >= 3 && kb.length >= 3 && editDistance(Array.from(ka), Array.from(kb)) <= 1) return true;
+      // Exact consonant skeleton match (e.g. Sreans -> Shreyansh) can auto-apply with Undo.
+      if (ka.length >= 3 && ka === kb) return "auto";
+      // Truncated/shorter names (e.g. Shreya -> Shreyansh, Dipra -> Deepraj) could be
+      // a distinct real person, so keep them as 1-tap suggestions rather than auto-overwriting.
+      if (ka.length >= 3 && kb.length >= 3 && editDistance(Array.from(ka), Array.from(kb)) <= 1) return "suggest";
       const short = na.length <= nb.length ? na : nb, long = na.length <= nb.length ? nb : na;
-      if (short.length >= 4 && long.startsWith(short) && long.length - short.length <= 3) return true;
+      if (short.length >= 4 && long.startsWith(short) && long.length - short.length <= 3) return "suggest";
     }
-    return false;
+    return null;
+  }
+  // Reject changes of meaning such as swapping unrelated task owners.
+  function spellingVariant(before, after) {
+    return Boolean(learnMode(before, after));
   }
   // A recognizer may split a name into two similar-sounding words. Require
   // matching context, title case and a close spelling after joining the words.
@@ -138,9 +145,10 @@ window.SpeechPilot = (() => {
     for (const [key, pair] of edits) {
       if (!pair) continue;
       const [heard, saved] = pair;
+      const mode = learnMode(heard, saved) || "auto";
       const known = vocabulary().find(([h]) => h.toLowerCase() === key);
-      if (known && (known[2] !== "auto" || known[1] === saved)) continue;
-      saveTerm(heard, saved, "auto");
+      if (known && (!["auto", "suggest"].includes(known[2]) || known[1] === saved)) continue;
+      saveTerm(heard, saved, mode);
     }
   }
   // Only learn a spelling from a successful, owner-only review of a
@@ -154,7 +162,7 @@ window.SpeechPilot = (() => {
         !/^[A-Z][a-z]{1,30}(?: [A-Z][a-z]{1,30})?$/.test(heard) ||
         !/^[A-Z][a-z]{2,30}$/.test(saved) || phoneticNorm(heard)[0] !== phoneticNorm(saved)[0] ||
         !correction(heard, saved) || vocabulary().some(([h]) => h.toLowerCase() === heard.toLowerCase())) return;
-    saveTerm(heard, saved, "auto");
+    saveTerm(heard, saved, learnMode(heard, saved) || "auto");
   }
   function removeTerm(heard) {
     if (!WM.prefs().private) WM.set("vocabulary", vocabulary().filter(([h]) => h !== heard));
@@ -188,7 +196,7 @@ window.SpeechPilot = (() => {
     for (const [heard, saved, mode] of vocabulary()) {
       const remove = document.createElement("button");
       remove.className = "btn";
-      remove.textContent = heard + " → " + saved + (mode === "auto" ? " · Learned" : "") + " · Remove";
+      remove.textContent = heard + " → " + saved + (mode === "auto" ? " · Learned" : mode === "suggest" ? " · Suggested" : "") + " · Remove";
       remove.onclick = () => {
         removeTerm(heard);
         drawTerms();
@@ -215,9 +223,9 @@ window.SpeechPilot = (() => {
   function suggestions(text) {
     const terms = vocabulary();
     const matches = terms.flatMap(([heard, saved, mode]) => {
-      if (mode === "auto" && (!learning() || !(spellingVariant(heard, saved) || joinedName(heard, saved)))) return [];
+      if ((mode === "auto" || mode === "suggest") && (!learning() || !learnMode(heard, saved))) return [];
       const literal = heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const pattern = new RegExp("(?<![\\p{L}\\p{M}\\p{N}])" + literal + "(?![\\p{L}\\p{M}\\p{N}])", mode === "auto" ? "gu" : "giu");
+      const pattern = new RegExp("(?<![\\p{L}\\p{M}\\p{N}])" + literal + "(?![\\p{L}\\p{M}\\p{N}])", mode === "auto" || mode === "suggest" ? "gu" : "giu");
       return text.search(pattern) < 0 ? [] : [{ heard, saved, pattern, auto: mode === "auto" }];
     });
     // A new variant is a suggestion only. Never silently merge two people.
@@ -606,10 +614,10 @@ window.SpeechPilot = (() => {
     });
   }
   function learnPair(heard, saved) {
-    if (!learning() || !heard || !saved || heard === saved) return false;
-    if (!(spellingVariant(heard, saved) || joinedName(heard, saved))) return false;
+    const mode = learnMode(heard, saved);
+    if (!learning() || !heard || !saved || heard === saved || !mode) return false;
     if (vocabulary().some(([h]) => h.toLowerCase() === heard.toLowerCase())) return false;
-    return saveTerm(heard, saved, "auto");
+    return saveTerm(heard, saved, mode);
   }
   return { configure, suggestions, learnOwner, learnPair, options, run, start, pause, stop, review };
 })();

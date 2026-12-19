@@ -179,8 +179,11 @@ const { chromium } = require("playwright-core");
       ["Dipra will handle backend.", "Deepraj will handle backend."]]);
     await finish();
     await page.reload();
-    await learned("Shreya and Sreans talked with Dipra.", "Shreyansh and Shreyansh talked with Deepraj.");
+    // Sreans has identical consonant skeleton -> auto-replaces; Shreya & Dipra stay 1-tap suggestions so distinct people aren't overwritten.
+    await learned("Shreya and Sreans talked with Dipra.", "Shreya and Shreyansh talked with Dipra.");
+    assert.deepEqual(await variants("Shreya talked with Dipra."), [["Shreya", "Shreyansh", false], ["Dipra", "Deepraj", false]]);
     assert.deepEqual(await variants("Sreens will continue mobile work."), [["Sreens", "Shreyansh", false]]);
+    assert.deepEqual(await variants("deep run on deep branch"), []);
     await page.evaluate(()=>WM.update({private:true}));
     assert.deepEqual(await variants(original), []);
     assert.deepEqual(errors, []);
