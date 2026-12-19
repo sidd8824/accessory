@@ -250,3 +250,21 @@ class SelectiveChecks(unittest.TestCase):
         self.assertEqual(report["verification"]["checked_ids"], [1])
         self.assertIn("1 of 2", report["notices"][0])
         self.assertTrue(lines[1]["warnings"])
+
+class SharedPassageTests(unittest.TestCase):
+    def test_warning_uses_local_disagreement(self):
+        from audio_checks import compare
+        line = SelectiveChecks.line
+        lines = [line("Call Mira"), line("Finish the report", 1000,2000), line("Pay ₹500",2000,3000)]
+        compare(lines, [0,1,2], [line("Call Meera Finish the report Pay ₹900",0,3000)])
+        self.assertIn("meera", lines[0]["warnings"][0])
+        self.assertFalse(lines[1]["warnings"])
+        self.assertIn("900", lines[2]["warnings"][0])
+        self.assertNotIn("meera", lines[2]["warnings"][0])
+
+    def test_boundary_negation_warns_both_sides(self):
+        from audio_checks import compare
+        line = SelectiveChecks.line
+        lines = [line("Please"), line("send this", 1000,2000)]
+        compare(lines,[0,1],[line("Please do not send this",0,2000)])
+        self.assertTrue(all(l["warnings"] for l in lines))

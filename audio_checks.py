@@ -1,5 +1,6 @@
 """Select local review clips and compare readings without changing either transcript."""
 import re
+from difflib import SequenceMatcher
 
 from speech_facts import DAY, NUM, WORDS, normalize
 
@@ -103,12 +104,25 @@ def compare(lines, indices, readings):
                     and abs(line["end_ms"] - other["end_ms"]) <= CONTEXT_MS):
                 line["warnings"].clear()
         if primary != secondary:
-            # Show the first changed phrase, including nearby context for omissions.
+            # One Turbo passage can cover several Qwen lines. Attribute each
+            # difference to the affected line, including both sides of insertions.
             a, b = primary.split(), secondary.split()
-            pos = next((k for k, pair in enumerate(zip(a, b)) if pair[0] != pair[1]), min(len(a), len(b)))
-            left = max(0, pos - 2)
-            first = " ".join(a[left:pos+5]) or "…"
-            second = " ".join(b[left:pos+5]) or "…"
-            for i in targets:
+            chunks = [canonical(lines[i]["text"]).split() for i in targets]
+            aligned = [token for chunk in chunks for token in chunk] == a
+            changes = [(x, y, u, v) for tag, x, y, u, v in
+                       SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if tag != "equal"]
+            offset = 0
+            for i, chunk in zip(targets, chunks):
+                end = offset + len(chunk)
+                change = next(((x, y, u, v) for x, y, u, v in changes
+                               if (x < end and y > offset) or (x == y and offset <= x <= end)), None)
+                offset = end
+                if not aligned or not chunk:
+                    change = changes[0]
+                if change is None:
+                    continue
+                x, y, u, v = change
+                first = " ".join(a[max(0, x-2):x+5]) or "…"
+                second = " ".join(b[max(0, u-2):u+5]) or "…"
                 lines[i]["warnings"].append(f"Readings differ. Qwen “{first}” / Whisper Turbo “{second}”")
     return covered
