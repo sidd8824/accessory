@@ -6,7 +6,9 @@ NUM = {word: i for i, word in enumerate(ONES)}
 NUM.update({word: i*10 for i, word in enumerate("zero ten twenty thirty forty fifty sixty seventy eighty ninety".split())})
 ALIASES = dict(zip("वन टू थ्री फोर फाइव सिक्स सेवन एट नाइन टेन इलेवन ट्वेल्व फिफ्टीन थर्टी फिफ्टी".split(),
                    "one two three four five six seven eight nine ten eleven twelve fifteen thirty fifty".split()))
-ALIASES.update({"पीएम":"pm", "एएम":"am"})
+ALIASES.update({"पीएम":"pm", "एएम":"am", "विल":"will", "बाय":"by", "रिजर्व":"reserve",
+                "कंप्लीट":"complete", "कम्प्लीट":"complete", "फिनिश":"finish", "सबमिट":"submit",
+                "ऑथेंटिकेशन":"authentication", "प्रिपेयर":"prepare", "रिव्यू":"review"})
 SCALES = {"hundred":100, "thousand":1000, "lakh":100000, "million":1000000}
 WORDS = "|".join([*NUM, *SCALES])
 MONEY = re.compile(rf"(?<!\w)(?P<n>(?:(?:{WORDS})[ -]+){{1,12}})(?:rupees?|rupaye)\b", re.I)
@@ -55,6 +57,8 @@ def normalize(text):
         return f"{hour}:{minute:02d} {period.upper()}M"
 
     text = re.sub(r"[^\s,।.?]+", lambda m: ALIASES.get(m[0], m[0]), text)
+    text = re.sub(r"(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d+) (?:रुपीस|रुपीज|रुपये|rupees?)(?=\s|$|[।.])",
+                  r"₹\1", text, flags=re.I)
     return MONEY.sub(money, CLOCK.sub(clock, text))
 
 
@@ -81,7 +85,7 @@ MEETING = re.compile(
     r"(?P<hours>[^ ]+) (?:घंटे पहले|hours before) (?:रेडी करनी है|ready करनी है|ready))?", re.I)
 RESERVE = re.compile(r"(?:और )?(?P<topic>[^ ,]+(?: [^ ,]+)?) के लिए (?P<amount>₹[\d,]+) reserve रखना", re.I)
 TASK = re.compile(rf"(?P<owner>[^ ,]+) will (?P<work>(?:complete|finish|deliver|submit|review|prepare) "
-                  rf"[\w -]{{1,100}}?) by (?P<day>{DAY})(?=$|[ ,।.])", re.I)
+                  rf"[\w \u0900-\u097F-]{{1,100}}?) by (?P<day>{DAY})(?=$|[ ,।.])", re.I)
 
 
 EN_MEETING = re.compile(

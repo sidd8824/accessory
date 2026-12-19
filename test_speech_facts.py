@@ -43,3 +43,23 @@ class Facts(unittest.TestCase):
             out = recording._checked_notes(raw, recording.SCHEMA, [line], {1:line})
             self.assertFalse(out["schedule"])
             self.assertTrue(out["notes"][0]["uncertain"])
+
+    def test_transliterated_reserve_and_task(self):
+        from speech_facts import structured_facts
+        lines = [dict(id=1,text="और उपकरण के लिए"),
+                 dict(id=2,text="8,500 रुपीस रिजर्व रखना माया विल कंप्लीट रिपोर्ट बाय फ्राइडे")]
+        result = structured_facts(lines, False)
+        self.assertEqual(result["notes"][0]["text"], "₹8,500 for उपकरण")
+        self.assertEqual(result["actions"][0]["owner"], "माया")
+
+    def test_parallel_disagreement(self):
+        from unittest.mock import patch
+        import speech
+        def analyze(audio, model, **options):
+            text = "four fifteen pm" if model != "turbo" else "4:50 PM"
+            return dict(segments=[dict(text=text, warnings=[], start_ms=0, end_ms=2000)], notices=[])
+        with patch("speech.models", return_value={"turbo":True}), patch("speech.analyze", side_effect=analyze):
+            report = speech.transcribe_checked(b"", model="qwen-1.7b", language="auto",
+                                                speakers=False, preview=False, verify=True)
+        self.assertIn("4:15", report["segments"][0]["warnings"][0])
+        self.assertEqual(report["verification"]["segments"][0]["text"], "4:50 PM")
