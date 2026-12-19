@@ -257,7 +257,24 @@ function appendRecording(group, entry) {
 function noteTitle(items) {
   const first = items[0];
   if (!first) return "";
-  if (first.title) return first.title;
+  const schedule = items.filter(i => i.kind === "Schedule");
+  const actions = items.filter(i => i.kind === "Action items");
+  const budget = items.find(i => i.title === "Approved budget");
+  if (budget) return "Approved budget · " + budget.text.split(" ")[0];
+  let topic = "";
+  if (schedule.length > 1) {
+    topic = schedule.slice(0, 2).map(i => i.text.replace(/^(our|the) /i, "")).join(" & ");
+  } else if (schedule.length) {
+    const event = schedule[0];
+    topic = event.text.includes(" · ") ? event.text.split(" · ").slice(1).join(" · ") :
+      event.text.replace(/ with .*\(check surname\)$/, "");
+    topic += " · " + event.detail;
+  } else if (actions.length) {
+    topic = actions.slice(0, 2).map(i => i.text.replace(/^(?:only )?(?:work on|complete|handle|prepare) (?:the )?/i, "")).join(" & ");
+    if (actions.length > 2) topic += " +" + (actions.length - 2);
+  }
+  if (topic) return (topic[0].toUpperCase() + topic.slice(1)).slice(0, 100);
+  if (first.title && !["Deferred","Reserve","Project","Previous plan","Transcript excerpt"].includes(first.title)) return first.title;
   const words = first.text.trim().split(/\s+/);
   return words.slice(0, 7).join(" ") + (words.length > 7 ? "…" : "");
 }
@@ -485,6 +502,39 @@ const types = [
   "Commands",
   "Suggested transcript fixes",
 ];
+function reviewPair(entry, pair) {
+  if (WM.prefs().private) return WM.toast("Exit private mode to change saved notes.");
+  const event = pair.find(i => i.kind === "Schedule");
+  const other = pair.find(i => i !== event);
+  const task = other.kind === "Action items";
+  const label = (name, text, value) =>
+    `<label>${text}<input required name="${name}" maxlength="1000" value="${esc(value)}"></label>`;
+  WM.form(task ? "Review task and schedule" : "Review question and schedule",
+    `<p class="subtle">${esc([...new Set(pair.map(i => i.reason).filter(Boolean))].join(" "))}</p>` +
+    label("text", task ? "Task" : "Question", other.text) +
+    label("subject", task ? "Owner" : "Event", task ? other.detail.split(" · ")[0] : event.text) +
+    label("when", "Date and time", event.detail), "Confirm both", d => {
+      const text = d.text.trim(), subject = d.subject.trim(), when = d.when.trim();
+      if (!text || !subject || !when) return WM.toast("Complete all three fields.");
+      const clear = {uncertain:false, reason:undefined, reviewPair:undefined};
+      const next = {...other, ...clear, text, detail:task ? subject + " · " + when : other.detail};
+      const schedule = {...event, ...clear, text:task ? subject + " · " + text : subject, detail:when};
+      WM.close();
+      changeNote(entry, entry.items.map(i => i === other ? next : i === event ? schedule : i),
+        entry.title, () => { if (task) SpeechPilot.learnOwner(other, next); });
+    });
+}
+
+function reviewGroups(items) {
+  const groups = new Map();
+  for (const item of items.filter(i => i.uncertain)) {
+    const key = item.reviewPair || item;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  return groups;
+}
+
 function editNote(entry, item) {
   if (entry && WM.prefs().private) return WM.toast("Exit private mode to change saved notes.");
   const kind = item?.kind || "Notes";
@@ -558,7 +608,8 @@ function renderSaved(expand) {
     const banner = make("summary", "", "note-banner");
     banner.innerHTML = `<span class="setting-icon">${icon(entry.engine === "Manual" ? "file-text" : entry.engine === "Sample" ? "flask-conical" : "audio-lines")}</span><div class="grow"><small>${esc([date, entry.engine].filter(Boolean).join(" · "))}</small><h3>${esc(entry.title)}</h3><small>${kinds.map((k) => esc(k) + " (" + entry.items.filter((i) => i.kind === k).length + ")").join(" · ")}</small></div>${icon("chevron-down")}`;
     const uncertain = entry.items.filter((i) => i.uncertain).length;
-    if (uncertain) banner.querySelector(".grow").append(make("small", uncertain + " to review"));
+    const groups = reviewGroups(entry.items);
+    if (uncertain) banner.querySelector(".grow").append(make("small", groups.size + (groups.size === 1 ? " review" : " reviews")));
     group.append(banner);
     const tools = make("div", "", "note-tools row");
     uiButton(tools, "volume-2", "Read aloud", () => {
@@ -601,7 +652,10 @@ function renderSaved(expand) {
         if (item.source) body.append(make("small", item.source));
         if (item.uncertain) {
           body.append(make("small", "Review needed · " + (item.reason || "Check the original wording.")));
-          uiButton(body, "scan-eye", "Review item", () => editNote(entry, item));
+          const pair = groups.get(item.reviewPair);
+          if (pair?.length === 2 && pair.some(i => i.kind === "Schedule"))
+            uiButton(body, "scan-eye", "Review both", () => reviewPair(entry, pair));
+          else uiButton(body, "scan-eye", "Review item", () => editNote(entry, item));
         } else if (["Action items", "Schedule"].includes(kind))
           uiButton(body, "bell-plus", "Remind me", () => Planner.create(item.text, undefined, entry.id));
         if (kind === "Questions") uiButton(body, "sparkles", "Ask Wingman", () => Assistant.ask(item.text));
@@ -742,6 +796,7 @@ function highlights(text, questions) {
 
 function structured(result, segments) {
   const items = [];
+  const citations = new Map();
   for (const [key, kind] of [
     ["notes", "Notes"],
     ["actions", "Action items"],
@@ -764,7 +819,22 @@ function structured(result, segments) {
               : [item.owner, item.deadline, item.when].filter(Boolean).join(" · "),
         source: ids.map((id) => time(segments.find((line) => line.id === id).start_ms)).join(", "),
       });
+      citations.set(items.at(-1), ids);
     }
+  }
+  // Link only unambiguous pairs from identical, unrounded source IDs.
+  for (const event of items.filter(i => i.kind === "Schedule" && i.uncertain && i.detail)) {
+    const ids = citations.get(event);
+    const matches = items.filter(i => {
+      if (!i.uncertain || i.reviewPair || !ids.length || !ids.every(Number.isInteger)) return false;
+      const other = citations.get(i);
+      if (i.kind === "Action items")
+        return JSON.stringify(ids) === JSON.stringify(other) && i.detail === i.detail.split(" · ")[0] + " · " + event.detail
+          && event.text === i.detail.split(" · ")[0] + " · " + i.text;
+      return i.kind === "Questions" && !i.detail && other.length === 1 && ids.length === 2 &&
+        ids[0] === other[0] && i.text.toLowerCase().endsWith(" " + event.text.toLowerCase() + "?");
+    });
+    if (matches.length === 1) event.reviewPair = matches[0].reviewPair = crypto.randomUUID();
   }
   // A command heard in conversation is only an excerpt for review.
   for (const segment of segments) {
