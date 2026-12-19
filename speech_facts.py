@@ -67,3 +67,85 @@ def before(clock, hours):
 def values(text):
     text = normalize(text)
     return set(re.findall(r"\b\d{1,2}:\d\d\b|\b\d{4,}\b", re.sub(r"(?<=\d),(?=\d)", "", text)))
+
+# Narrow, fully consumed clauses only. Other speech stays on the normal model path.
+DAYS = dict(zip("मंडे ट्यूसडे वेंसडे वेडनेसडे थर्सडे फ्राइडे सैटरडे संडे".split(),
+                "Monday Tuesday Wednesday Wednesday Thursday Friday Saturday Sunday".split()))
+DAY = "|".join([*DAYS, *DAYS.values()])
+HOURS = {"एक":1, "दो":2, "तीन":3, "चार":4, **{k:v for k,v in NUM.items() if 0 < v <= 12}}
+MEETING = re.compile(
+    rf"(?:(?:हाँ|haan|hey|hi) [^, ]+(?: आज)?[, ]+)?(?P<day>{DAY}) (?:को )?(?:जो )?"
+    r"(?P<person>(?:प्रोफेसर|Professor|Dr\.?) [^ ,]+) के साथ मीटिंग है[, ]+"
+    r"(?:(?P<old>[^, ]+(?: [^, ]+)?) नहीं[, ]+)?(?P<time>\d{1,2}:\d\d [AP]M)"
+    r"(?:[ ,।.]+(?P<work>प्रेजेंटेशन|presentation|रिपोर्ट|report|slides) "
+    r"(?P<hours>[^ ]+) (?:घंटे पहले|hours before) (?:रेडी करनी है|ready करनी है|ready))?", re.I)
+RESERVE = re.compile(r"(?:और )?(?P<topic>[^ ,]+(?: [^ ,]+)?) के लिए (?P<amount>₹[\d,]+) reserve रखना", re.I)
+TASK = re.compile(rf"(?P<owner>[^ ,]+) will (?P<work>(?:complete|finish|deliver|submit|review|prepare) "
+                  rf"[\w -]{{1,100}}?) by (?P<day>{DAY})(?=$|[ ,।.])", re.I)
+
+
+EN_MEETING = re.compile(
+    rf"(?P<day>{DAY}) meeting with (?P<person>[a-z.]+(?: [a-z.]+)?) at "
+    r"(?:not [0-9:]+(?: [AP]M)?[, ]+)?(?P<time>\d{1,2}:\d\d [AP]M)"
+    r"(?:[ ,.]+(?P<work>[a-z]+) (?:due|ready) (?P<hours>[a-z]+) hours? before)?", re.I)
+EN_RESERVE = re.compile(r"reserve (?P<amount>₹[\d,]+) for (?P<topic>[a-z-]+)(?=[,.]| $)", re.I)
+
+
+def structured_facts(lines, questions):
+    if len(lines) > 20 or any("?" in l["text"] for l in lines):
+        return
+    text = ""
+    ranges = []
+    for line in lines:
+        part = normalize(line["text"].strip())
+        ranges.append((len(text), len(text)+len(part), line))
+        text += part + " "
+    out = dict(notes=[], schedule=[], actions=[], corrections=[])
+    if questions:
+        out["questions"] = []
+    pos = 0
+    separators = re.compile(r"[ ,।。.]+")
+    while pos < len(text):
+        gap = separators.match(text, pos)
+        if gap:
+            pos = gap.end()
+        if pos == len(text):
+            break
+        match = (MEETING.match(text, pos) or EN_MEETING.match(text, pos)
+                 or RESERVE.match(text, pos) or EN_RESERVE.match(text, pos) or TASK.match(text, pos))
+        if not match:
+            return
+        source = [l for a,b,l in ranges if a < match.end() and b > pos]
+        ids = [l["id"] for l in source]
+        pos = match.end()
+        if match.re in (RESERVE, EN_RESERVE):
+            if not re.fullmatch(r"₹(?:\d{1,3}(?:,\d{3})+|\d+)", match["amount"]):
+                return
+            out["notes"].append(dict(title="Reserve", text=f'{match["amount"]} for {match["topic"]}',
+                line_ids=ids, uncertain=True, reason="Confirm the spoken reserve and purpose."))
+            continue
+        day = DAYS.get(match["day"], match["day"].title())
+        if match.re is TASK:
+            if match["owner"].lower() in ("who", "when", "what", "how", "why"):
+                return
+            out["actions"].append(dict(text=match["work"], owner=match["owner"], deadline=day,
+                line_ids=ids, uncertain=True, reason="Confirm the speaker’s assignment and deadline."))
+            continue
+        clock = match["time"].upper()
+        if not re.fullmatch(r"(?:[1-9]|1[0-2]):[0-5]\d [AP]M", clock):
+            return
+        reason = "Confirm the weekday, time and name against the audio."
+        if match.start("day") > match.start():
+            reason += " Check opening words: " + match[0][:match.start("day")-match.start()].strip()
+        out["schedule"].append(dict(text="Meeting with " + match["person"], when=day + " " + clock,
+                                    line_ids=ids, uncertain=True, reason=reason))
+        if match["work"]:
+            h = HOURS.get(match["hours"].lower())
+            if not h:
+                return
+            out["actions"].append(dict(text=f'{match["work"]} ready · {h} hour{"s" if h != 1 else ""} before {clock}',
+                owner=None, deadline=before(clock,h), line_ids=ids, uncertain=True,
+                reason="Calculated from the meeting time. Confirm the time first."))
+    if any(out.values()):
+        out["engine"] = "Speech rules"
+        return out

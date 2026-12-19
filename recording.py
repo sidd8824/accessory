@@ -6,6 +6,7 @@ from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from speech_facts import structured_facts, normalize, values
 from speech import analyze, models, speaker_paths
 
 MAX_AUDIO_BYTES = 16_000 * 2 * 300 + 4096
@@ -280,6 +281,20 @@ def _checked_notes(raw, schema, segments, indexed):
                     type(i) is int and i in indexed for i in ids):
                 continue
             item["line_ids"] = list(dict.fromkeys(ids))
+            # Replace unsupported clock conversions with the cited wording.
+            claim = " ".join(str(v) for k, v in item.items() if k != "line_ids")
+            cited = " ".join(indexed[i]["text"] for i in ids)
+            normalized = normalize(cited)
+            clocks = lambda text: set(re.findall(r"\b\d{1,2}:\d{2} [AP]M\b", text.upper()))
+            if (any(":" in v for v in values(claim) - values(cited))
+                    or (clocks(normalized) and clocks(normalize(claim)) - clocks(normalized))
+                    or re.search(r"\b(?:today|tomorrow|yesterday)\b", claim, re.I)
+                    and not re.search(r"\b(?:today|tomorrow|yesterday)\b", cited, re.I)):
+                excerpt = dict(title="Check time", text=cited[:500], line_ids=ids,
+                               uncertain=True, reason="The proposed time did not match the speech.")
+                if excerpt not in notes.setdefault("notes", []):
+                    notes["notes"].append(excerpt)
+                continue
             # Generated calendar dates can silently turn a duration into an invented deadline.
             source = " ".join(indexed[i]["text"] for i in ids)
             dates = re.findall(r"(?<!\d)\d{4}[-/]\d{1,2}[-/]\d{1,2}(?!\d)",
@@ -346,6 +361,9 @@ def propose_notes(data):
             raise ValueError("The transcript contains an invalid line.")
         indexed[line["id"]] = {key: line[key] for key in ("id", "text", "speaker", "warnings") if key in line}
     questions = data.get("questions") is True
+    facts = structured_facts(segments, questions)
+    if facts:
+        return facts
     schema = SCHEMA
     instructions = INSTRUCTIONS
     if questions:

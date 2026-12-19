@@ -843,7 +843,7 @@ async function processAudio() {
         });
         if (pending.dev) pending.dev.proposal = result;
         items = structured(result, segments);
-        engine = items.length && items.every(item => item.title === "Transcript excerpt")
+        engine = result.engine === "Speech rules" ? model + " · Speech rules" : items.length && items.every(item => item.title === "Transcript excerpt")
           ? model + " · Excerpts for review" : model + " + Qwen";
       } catch (error) {
         $("use-highlights").hidden = false;
