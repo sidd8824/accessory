@@ -478,13 +478,27 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
                     candidates = context_candidates(chosen or lines, witness, bool(chosen))
                     if candidates and len(lines) > 1 and duration <= 24000 and deadline - time.monotonic() > 5:
                         try:
-                            with TemporaryDirectory(prefix="wingman-context-") as folder:
-                                path = Path(folder) / "clip.wav"
-                                path.write_bytes(audio)
-                                raw = _decode_qwen(path, ASR_MODELS[model], "en", continuous=True, deadline=deadline)
-                            context = " ".join(part["text"].strip() for part in json.loads(raw))
-                            if not warnings(context, "en") and verify_context(candidates, context):
-                                report["notices"].append("Checked disputed wording with uninterrupted audio.")
+                            if not chosen and model_id == "base" and "small" in models():
+                                # The primary task already agrees with Base. Check the
+                                # exact Qwen interval in isolation with Whisper Small.
+                                for line in candidates[:2]:
+                                    start, end = line["start_ms"], line["end_ms"]
+                                    if not 500 <= end-start <= 10000 or time.monotonic() >= deadline:
+                                        continue
+                                    clip = _clip(audio, start, end, duration)
+                                    extra = analyze(clip, model="small", language="en", retry=False,
+                                                    deadline=deadline)["segments"]
+                                    if len(extra) == 1 and not extra[0]["warnings"] and extra[0]["text"] == line["text"]:
+                                        line["warnings"].clear()
+                                        report["notices"].append("Whisper Small confirmed a disputed line in isolation.")
+                            else:
+                                with TemporaryDirectory(prefix="wingman-context-") as folder:
+                                    path = Path(folder) / "clip.wav"
+                                    path.write_bytes(audio)
+                                    raw = _decode_qwen(path, ASR_MODELS[model], "en", continuous=True, deadline=deadline)
+                                context = " ".join(part["text"].strip() for part in json.loads(raw))
+                                if not warnings(context, "en") and verify_context(candidates, context):
+                                    report["notices"].append("Checked disputed wording with uninterrupted audio.")
                         except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
                             report["notices"].append("Continuous audio check unavailable.")
                     if chosen or any(l["text"] != o["text"] for l, o in zip(lines, original)):

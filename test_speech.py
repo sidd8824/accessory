@@ -355,3 +355,23 @@ class WorkerQueueTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "busy"):
             speech._decode_qwen("sample.wav", speech.ASR_MODELS["qwen-1.7b"], "auto")
         lock.release.assert_called_once()
+
+
+class TaskVerificationTests(unittest.TestCase):
+    def test_independent_task_clip_needs_exact_match(self):
+        task = "Mira will prepare slides by Thursday."
+        def line(text, start, end):
+            return dict(text=text, start_ms=start, end_ms=end, warnings=[])
+        for extra, flagged in [(task, False), (task.replace("Mira", "Maya"), True)]:
+            report = dict(duration_ms=4000, notices=[], segments=[
+                line("Project update.", 0, 2000), line(task, 2000, 4000)])
+            responses = [report, dict(segments=[line("Project update. Maya will prepare slides by Thursday.", 0, 4000)]),
+                         dict(segments=[line("Project update. " + task, 0, 4000)]),
+                         dict(segments=[line(extra, 0, 2000)])]
+            with patch.object(speech, "models", return_value=dict(turbo="turbo", base="base", small="small")), \
+                    patch.object(speech, "analyze", side_effect=responses) as analyze:
+                result = speech.transcribe_checked(wav(4), model="qwen-1.7b", language="auto",
+                                                    speakers=False, preview=False, verify=True)
+            self.assertEqual(analyze.call_args.kwargs["model"], "small")
+            self.assertEqual(len(speech.samples(analyze.call_args.args[0])), 32000)
+            self.assertEqual(bool(result["segments"][1]["warnings"]), flagged)
