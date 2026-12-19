@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from agent_api import run_agent
 from api.evaluate import handler as EvaluateHandler
+from note_edit import apply_edit
 from recording import MAX_AUDIO_BYTES, MAX_JSON_BYTES, reviewed_notes, recording_status
 from speech import transcribe_checked
 
@@ -36,7 +37,7 @@ class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
             return developer_runs.handle(self)
         if path == "/api/evaluate":
             return EvaluateHandler.do_POST(self)
-        if path not in ("/api/transcribe", "/api/notes", "/api/agent"):
+        if path not in ("/api/transcribe", "/api/notes", "/api/agent", "/api/note-edit"):
             return self.send_json(404, {"error": "Unknown endpoint."})
         audio = path == "/api/transcribe"
         if self.headers.get_content_type() != ("audio/wav" if audio else "application/json"):
@@ -54,6 +55,8 @@ class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
                                  preview=query.get("preview") == ["1"])
             elif path == "/api/agent":
                 result = run_agent(json.loads(payload))
+            elif path == "/api/note-edit":
+                result = apply_edit(json.loads(payload))
             else:
                 result = reviewed_notes(json.loads(payload))
             return self.send_json(200, result)

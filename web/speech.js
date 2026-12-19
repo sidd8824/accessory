@@ -605,5 +605,11 @@ window.SpeechPilot = (() => {
       dialog.scrollTop = 0;
     });
   }
-  return { configure, suggestions, learnOwner, options, run, start, pause, stop, review };
+  function learnPair(heard, saved) {
+    if (!learning() || !heard || !saved || heard === saved) return false;
+    if (!(spellingVariant(heard, saved) || joinedName(heard, saved))) return false;
+    if (vocabulary().some(([h]) => h.toLowerCase() === heard.toLowerCase())) return false;
+    return saveTerm(heard, saved, "auto");
+  }
+  return { configure, suggestions, learnOwner, learnPair, options, run, start, pause, stop, review };
 })();

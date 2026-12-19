@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from serve_web import LocalServer, LocalHandler, EvaluateHandler
 
 ORIGIN = "https://accessory-five.vercel.app"
-ROUTES = {"/api/agent": "POST", "/api/recording/status": "GET", "/api/transcribe": "POST", "/api/notes": "POST"}
+ROUTES = {"/api/agent": "POST", "/api/recording/status": "GET", "/api/transcribe": "POST", "/api/notes": "POST", "/api/note-edit": "POST"}
 CACHE = Path.home() / ".cache/wingman/tunnel"
 
 
