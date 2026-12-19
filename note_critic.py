@@ -26,7 +26,9 @@ def review(result, lines, request):
     shifted = bool(result.get("schedule")) and any(
         re.search(r"\b(?:moved|rescheduled|postponed|shifted)\b", line["text"], re.I)
         for line in lines)
-    complex_rules = result.get("engine") == "Speech rules" and (len(owners) > 1 or shifted)
+    multi_turn = len(result.get("schedule", [])) > 1 and any(
+        len(item.get("line_ids", [])) > 1 for item in result.get("schedule", []))
+    complex_rules = result.get("engine") == "Speech rules" and (len(owners) > 1 or shifted or multi_turn)
     model = "qwen3:4b" if complex_rules else MODEL
     metadata = result["critique"] = dict(model=model, state="unavailable")
     if len(content) > 10000 or len(items) > 40:

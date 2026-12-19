@@ -3,7 +3,7 @@ import re
 from difflib import SequenceMatcher
 
 from audio_checks import NUMBER_WARNING
-from speech_facts import normalize
+from collections import Counter
 
 
 def text(lines):
@@ -72,12 +72,25 @@ def reconcile(lines, turbo, witness, model):
     chosen = witness if model == "small" else turbo
     if (agree(b, c) and b != a and len(a) >= 8
             and SequenceMatcher(None, a, b).ratio() >= .63
-            and all(w in b for w in a if w.isdigit() or w in "₹$£€%")
-            and all(safeguards(a).count(w) <= safeguards(b).count(w) for w in safeguards(a))
+            and Counter(w for w in a if w.isdigit() or w in "₹$£€%") <= Counter(b)
+            and Counter(safeguards(a)) <= Counter(safeguards(b))
             and text(chosen).count("?") >= original.count("?")
             and (text(chosen).count("?") > original.count("?") or re.search(r"[\u0900-\u097f]", original))):
-        return [dict(l, warnings=[*l.get("warnings", []),
-                    f"Whisper Turbo and {model.title()} support this reading. Check against Qwen."]) for l in chosen]
+        proposed = []
+        for segment in chosen:
+            warnings = list(segment.get("warnings", []))
+            overlaps = [line for line in lines if line["start_ms"] < segment["end_ms"]
+                        and line["end_ms"] > segment["start_ms"]]
+            # Re-segmentation can split a single primary line. Preserve
+            # quality flags even when its wording is otherwise unchanged.
+            unchanged = any(segment["text"].casefold() in
+                            re.split(r"(?<=[.?!।])\s+", line["text"].casefold())
+                            and not any(w != NUMBER_WARNING and not w.startswith("Readings differ.")
+                                        for w in line.get("warnings", [])) for line in overlaps)
+            if not unchanged:
+                warnings.append(f"Whisper Turbo and {model.title()} support this reading. Check against Qwen.")
+            proposed.append(dict(segment, warnings=warnings))
+        return proposed
 
     # Two witnesses may agree on one name while disagreeing elsewhere. Require
     # the same two words on each side, and leave other names and punctuation alone.

@@ -20,3 +20,15 @@ class ConsensusTests(unittest.TestCase):
         reconcile(source, other, other, "base")
         self.assertEqual(source[0]["text"], "Ask Lee and Marin about the lab. Eli will visit.")
         self.assertTrue(source[0]["warnings"])
+
+    def test_only_changed_lines_get_new_disagreement_warnings(self):
+        source = self.line("And the lecture. Saturday to 30 pm. Is lunch included?")
+        other = self.line("And the lecture? Saturday at 2:30 pm.") + self.line("Is lunch included?")
+        chosen = reconcile(source, other, other, "base")
+        self.assertTrue(chosen[0]["warnings"])
+        self.assertFalse(chosen[1]["warnings"])
+
+    def test_lost_negation_prevents_whole_passage_replacement(self):
+        source = self.line("When is the talk. Do not send the file before Friday at 5 pm.")
+        other = self.line("When is the talk? Do send the file before Friday at 5 pm.")
+        self.assertFalse(reconcile(source, other, other, "base"))

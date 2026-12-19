@@ -123,6 +123,19 @@ const { chromium } = require("playwright-core");
     await page.click("#terms button:text('Sarma')");
     assert.equal(await page.evaluate(() => SpeechPilot.suggestions("Sarma").length), 0);
     assert.equal(await page.evaluate(() => SpeechPilot.suggestions("सर्मा").length), 1);
+    await close();
+    await page.evaluate(() => {
+      window.result = SpeechPilot.review({
+        segments: [{ id:1, text:"First reading", warnings:[], start_ms:0 }],
+        primary_segments: [{ id:1, text:"Original wording", warnings:[], start_ms:0 }],
+        verification: { checked_ids:[1], segments:[] },
+      }, new Blob());
+    });
+    await page.getByText("Original Qwen transcript").click();
+    await page.getByText("Use original transcript and reset edits").click();
+    await page.waitForFunction(() => document.querySelector("#speech-lines textarea")?.value === "Original wording");
+    await page.click("#speech-accept");
+    assert.equal((await finish())[0].text, "Original wording");
     assert.deepEqual(errors, []);
     console.log("Vocabulary consent, automatic reuse, undo, privacy, forgetting and Turbo coverage passed.");
   } finally {
