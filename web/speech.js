@@ -37,11 +37,28 @@ window.SpeechPilot = (() => {
     }
     return row[b.length] <= limit;
   }
-  // Only one aligned word may change. Never persist either line or nearby context.
+  // A recognizer may split a name into two similar-sounding words. Require
+  // matching context, title case and a close spelling after joining the words.
+  function joinedName(before, after) {
+    const pair = before.split(" ");
+    if (pair.length !== 2 || ![...pair, after].every(word =>
+      /^[A-Z][a-z]{1,24}$/.test(word) && !protectedWords.has(word.toLowerCase()))) return false;
+    return after.length >= 4 && before.slice(0, 2) === after.slice(0, 2) &&
+      spellingVariant(pair.join(""), after);
+  }
+  // Never persist the surrounding sentence.
   function correction(before, after) {
     if (!segmenter || before === after) return;
     const words = text => text.trim().split(/\s+/);
     const original = words(before), edited = words(after);
+    if (original.length === edited.length + 1) {
+      const i = edited.findIndex((word, j) => word !== original[j]);
+      if (i < 0 || edited.slice(i+1).some((word, j) => word !== original[i+2+j])) return;
+      const clean = value => value.replace(/[.,!?।]+$/u, "");
+      const heard = clean(original.slice(i, i+2).join(" ")), saved = clean(edited[i]);
+      if (joinedName(heard, saved)) return [heard, saved];
+      return;
+    }
     if (original.length !== edited.length) return;
     const i = original.findIndex((word, j) => word !== edited[j]);
     if (i < 0 || original.some((word, j) => j !== i && word !== edited[j])) return;
@@ -135,7 +152,7 @@ window.SpeechPilot = (() => {
   }
   function suggestions(text) {
     return vocabulary().flatMap(([heard, saved, mode]) => {
-      if (mode === "auto" && (!learning() || !spellingVariant(heard, saved))) return [];
+      if (mode === "auto" && (!learning() || !(spellingVariant(heard, saved) || joinedName(heard, saved)))) return [];
       const literal = heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const pattern = new RegExp("(?<![\\p{L}\\p{M}\\p{N}])" + literal + "(?![\\p{L}\\p{M}\\p{N}])", mode === "auto" ? "gu" : "giu");
       return text.search(pattern) < 0 ? [] : [{ heard, saved, pattern, auto: mode === "auto" }];
@@ -400,7 +417,13 @@ window.SpeechPilot = (() => {
         const learned = matches.filter(m => m.auto);
         // Track each occurrence so Undo never changes an already-correct name.
         let spans = learned.flatMap(m => [...line.text.matchAll(m.pattern)]
-          .map(hit => ({ ...m, start: hit.index }))).sort((a,b) => a.start - b.start);
+          .map(hit => ({ ...m, start: hit.index }))).sort((a,b) => a.start - b.start || b.heard.length - a.heard.length);
+        let boundary = 0;
+        spans = spans.filter(span => {
+          if (span.start < boundary) return false;
+          boundary = span.start + span.heard.length;
+          return true;
+        });
         let delta = 0;
         for (const span of spans) {
           span.start += delta;
@@ -425,6 +448,7 @@ window.SpeechPilot = (() => {
           const apply = document.createElement("button");
           apply.className = "btn";
           if (auto) {
+            if (!spans.some(span => span.heard === heard)) continue;
             apply.textContent = heard + " → " + saved + " · Undo";
             apply.onclick = () => {
               undo.add(heard);

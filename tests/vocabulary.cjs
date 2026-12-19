@@ -87,6 +87,14 @@ const { chromium } = require("playwright-core");
       if (!discard) assert.equal(result[0].text, undo ? text : expected);
     }
     await page.reload();
+    await review([["Nick Hill will call.", "Nikhil will call."]]);
+    await finish();
+    await page.reload();
+    await learned("Nick Hill will call.", "Nikhil will call.", true);
+    await learned("Nick Hill will call.", "Nick Hill will call.");
+    await review([["May Friday", "Mayfriday"], ["John Cole", "Dev"]]);
+    await finish();
+    assert.equal((await terms()).length, 2);
     await learned("Sarma and Sarmana", "Sharma and Sarmana");
     await page.evaluate(() => {
       window.result = SpeechPilot.review({segments: [{id:1, text:"Sharma and Sarma", warnings:[], start_ms:0}]}, new Blob());
