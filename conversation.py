@@ -165,9 +165,28 @@ def corrected_statement(lines, questions):
     line = lines[0]
     parts = BOUNDARY.split(line["text"].strip())
     statements = [p for p in parts if not p.endswith("?")]
-    if len(statements) != 1:
+    if not statements:
         return
-    clause = statements[0]
+    # A final independent correction can supersede a question or a tentative
+    # guess. Do not discard unrelated earlier decisions, instructions or tasks.
+    intro = statements[:-1]
+    if intro and (len(intro) > 1 or not re.fullmatch(
+            r"(?:(?:i )?(?:thought|guessed|assumed|read the wrong|misread) .+|[^.?!]{1,60} confirm karo)[.।]?",
+            intro[0], re.I) or re.search(r"\b(?:will|must|shall|and|also|deadline|by)\b", intro[0], re.I)):
+        return
+    clause = re.sub(r"^(?:yes|haan|हाँ),\s*", "", statements[-1], flags=re.I)
+    replacement = _final_value(clause, line)
+    if replacement:
+        group, item = replacement
+        out = {k: [] for k in GROUPS if questions or k != "questions"}
+        out[group].append(item)
+        if questions:
+            out["questions"] = [dict(text=p, line_ids=[line["id"]]) for p in parts if p.endswith("?")]
+        if line.get("warnings") or line.get("speaker") in ("Mixed / unclear", "Unclear"):
+            for items in out.values():
+                for value in items:
+                    value.update(uncertain=True, reason="Check the correction against the recording.")
+        return out
     repairs = list(REPAIR.finditer(clause))
     if len(repairs) != 1 or len(clause) > 300 or re.search(r"\b(?:will|shall|must|deadline|before|after|until|by|meeting)\b", clause, re.I):
         return
@@ -188,3 +207,37 @@ def corrected_statement(lines, questions):
             for item in items:
                 item.update(uncertain=True, reason="Confirm the correction against the recording.")
     return out
+
+
+def _final_value(clause, line):
+    """Resolve an explicit contrast only if the positive side stands alone."""
+    text = clause.strip(" .।")
+    if len(text) > 300 or re.search(r"\b(?:unless|maybe|perhaps|possibly|might|if|will|must|could|would)\b", text, re.I):
+        return
+    confirmation = re.fullmatch(r"(.+?\b(?:confirmed|verified|identified|selected|chose)\s+.+?)\s+instead", text, re.I)
+    contrast = re.fullmatch(r"([^,]+),\s*(?:not\s+([^,]+)|([^,]+)\s+(?:nahi|nahin|नहीं))", text, re.I)
+    if confirmation:
+        current = confirmation[1]
+    elif contrast:
+        current, rejected = contrast[1], contrast[2] or contrast[3]
+        if (len(rejected.split()) > 5 or re.search(r"\b(?:and|or|but|only|until|before|after|sure|yet|confirmed|final|anymore|now|really|necessarily|possible|available|today|tomorrow)\b", rejected, re.I)
+                or re.search(r"\b(?:not|never|nahi|no|was|were|thought)\b|नहीं", current, re.I)):
+            return
+        if WHEN.search(normalize(current)):
+            if not re.fullmatch(r"(?:\d{1,2}(?::\d\d)?\s*[ap]m|\d{1,2}:\d\d)", normalize(rejected), re.I):
+                return
+            return _simple(current, line, "")
+        # Require a repeated label on numeric corrections, or a named
+        # alternative to an explicit outcome.
+        if re.search(r"\d", rejected):
+            labels = set(re.findall(r"[a-zA-Z]{3,}", current.lower())) & set(re.findall(r"[a-zA-Z]{3,}", rejected.lower()))
+            if not labels or not re.search(r"\d", current):
+                return
+        elif not (re.search(r"\b(?:won|selected|chose|approved|confirmed|assigned|named)\b", current, re.I)
+                  and re.fullmatch(r"[A-Z][\w'-]*(?: [A-Z][\w'-]*)?", rejected)):
+            return
+    else:
+        return
+    if len(current.split()) < 3 or CONFLICT.search(current):
+        return
+    return "notes", dict(text=current, title="Correction", line_ids=[line["id"]])

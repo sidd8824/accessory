@@ -27,3 +27,20 @@ class ContextTests(unittest.TestCase):
         lines = [dict(id=7,text="When is rehearsal?", end_ms=100, warnings=["unclear"]),
                  dict(id=8,text="Sunday at 3 pm.", start_ms=120)]
         self.assertTrue(extract(lines,True)[0]["schedule"][0]["uncertain"])
+
+    def test_positive_replacement_only(self):
+        for text, good, rejected in [
+            ("I thought it was copper. The lab identified brass instead.", "brass", "copper"),
+            ("Anika won doubles, not June.", "Anika", "June"),
+            ("Car gate 13 pe hai, gate 12 pe nahi.", "13", "12"),
+            ("Concert starts Sunday 9 PM, not 9 AM.", "9 PM", "9 AM"),
+        ]:
+            result,pending = extract([dict(id=2,text=text)], True)
+            self.assertFalse(pending, text)
+            self.assertIn(good, str(result))
+            self.assertNotIn(rejected, str(result))
+
+    def test_do_not_strip_qualifiers(self):
+        for text in ("Concert starts Tuesday 9 PM, not confirmed.",
+                     "We selected the venue, not yet.", "I will review slides. The lab confirmed brass instead."):
+            self.assertTrue(extract([dict(id=1,text=text)], True)[1])
