@@ -48,7 +48,7 @@ class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
             payload = self.rfile.read(length)
             if audio:
                 query = parse_qs(urlsplit(self.path).query)
-                result = transcribe_checked(payload, verify=query.get("verify") == ["1"], model=query.get("model", ["default"])[0],
+                result = transcribe_checked(payload, verify=query.get("verify", ["1"]) == ["1"], model=query.get("model", ["default"])[0],
                                  language=query.get("language", ["auto"])[0],
                                  speakers=query.get("speakers") == ["1"],
                                  preview=query.get("preview") == ["1"])

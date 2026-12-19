@@ -334,7 +334,7 @@ window.SpeechPilot = (() => {
         const heading = document.createElement("summary");
         const checked = report.verification.checked_ids;
         heading.textContent = Array.isArray(checked)
-          ? "Whisper Turbo · Rechecked " + checked.length + " of " + report.segments.length + " lines"
+          ? "Whisper Turbo · Rechecked " + checked.length + " of " + (report.primary_segments || report.segments).length + " lines"
           : "Compare with Whisper Turbo";
         comparison.append(heading);
         for (const segment of report.verification.segments) {
@@ -343,6 +343,27 @@ window.SpeechPilot = (() => {
           comparison.append(passage);
         }
         body.append(comparison);
+      }
+      let fallback;
+      if (report.primary_segments) {
+        const original = document.createElement("details");
+        const heading = document.createElement("summary");
+        heading.textContent = "Original Qwen transcript";
+        original.append(heading);
+        for (const segment of report.primary_segments) {
+          const passage = document.createElement("p");
+          passage.textContent = time(segment.start_ms) + " · " + segment.text;
+          original.append(passage);
+        }
+        const restore = document.createElement("button");
+        restore.className = "btn";
+        restore.textContent = "Use original transcript and reset edits";
+        restore.onclick = () => {
+          fallback = {...report, segments: report.primary_segments, primary_segments: null};
+          dialog.close();
+        };
+        original.append(restore);
+        body.append(original);
       }
       const undo = new Set();
       const fields = report.segments.map((line) => {
@@ -458,7 +479,7 @@ window.SpeechPilot = (() => {
         body.replaceChildren();
         by("speech-info").textContent = "";
         dialog.onclose = by("speech-accept").onclick = by("speech-cancel").onclick = null;
-        resolve(result);
+        resolve(fallback ? review(fallback, blob) : result);
       };
       dialog.showModal();
       dialog.scrollTop = 0;

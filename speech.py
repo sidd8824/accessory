@@ -372,6 +372,11 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
     deadline = time.monotonic() + CHECK_SECONDS
     readings, covered = [], set()
     selected = [g for g in groups if 0 < g[1] - g[0] <= MAX_CLIP_MS][:MAX_CLIPS]
+    contextual = (language == "auto" and not speakers and 1 < len(lines) and duration <= MAX_CLIP_MS
+                  and bool({"base", "small"} & models().keys()))
+    if contextual:
+        selected = [(0, duration, list(range(len(lines))), 2)]
+        groups = selected
     check_language = "auto" if language == "mixed" else language
     completed = {}
     if len(selected) > 1:
@@ -415,6 +420,24 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
         readings.sort(key=lambda s: s["start_ms"])
         for i, line in enumerate(readings, 1):
             line["id"] = i
+        if contextual:
+            from speech_consensus import witness_model, reconcile
+            model_id = witness_model(lines, readings)
+            if model_id in models() and time.monotonic() < deadline:
+                try:
+                    witness = analyze(audio, model=model_id, language=check_language,
+                                      retry=False, deadline=deadline)["segments"]
+                    original = [dict(l, warnings=list(l["warnings"])) for l in lines]
+                    chosen = reconcile(lines, readings, witness, model_id)
+                    if chosen or any(l["text"] != o["text"] for l, o in zip(lines, original)):
+                        report["primary_segments"] = original
+                        report["notices"].append(f"Compared with Whisper {model_id.title()}. Review proposed wording.")
+                        if chosen:
+                            report["segments"] = chosen
+                            for i, item in enumerate(chosen, 1):
+                                item["id"] = i
+                except (RuntimeError, ValueError, OSError, wave.Error, subprocess.SubprocessError):
+                    report["notices"].append("Additional local reading unavailable.")
         report["verification"] = dict(segments=readings, model="turbo", duration_ms=duration,
                                       notices=[], checked_ids=[lines[i].get("id", i+1) for i in sorted(covered)])
     report["notices"].append(
