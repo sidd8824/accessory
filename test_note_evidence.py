@@ -68,3 +68,18 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(result["actions"][0]["deadline"], "2:30 PM")
         self.assertEqual(result["schedule"][0]["when"], "Monday 5:30 PM")
         self.assertNotIn("questions", extract([dict(id=2,text=text)], False)[0])
+
+    def test_hindi_and_mixed_subjects(self):
+        from conversation import extract
+        text = "Dev crates count karega. Mira files check karegi. मंगलवार सुबह नौ बजे मीटिंग है।"
+        result, unused = extract([dict(id=1, text=text)], True)
+        self.assertFalse(unused)
+        self.assertEqual([i["owner"] for i in result["actions"]], ["Dev", "Mira"])
+        self.assertEqual(result["schedule"][0]["when"], "मंगलवार सुबह नौ बजे")
+
+    def test_correction_requires_standalone_phrase(self):
+        from conversation import corrected_statement
+        for text in ["Tuesday meeting with Joy, sorry, Friday at noon.", "Room 19, sorry, 21."]:
+            self.assertFalse(corrected_statement([dict(id=1, text=text)], False))
+        result = corrected_statement([dict(id=1, text="Room 19, sorry, Room 21 upstairs.")], False)
+        self.assertEqual(result["notes"][0]["text"], "Room 21 upstairs.")

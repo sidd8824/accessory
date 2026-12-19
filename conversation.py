@@ -3,7 +3,7 @@ import re
 
 from speech_facts import DAY, INVALID_OWNER, normalize, structured_facts, NUM
 
-BOUNDARY = re.compile(r"(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<![ap]\.)(?<=[?!।。;.])\s+(?=[^0-9])", re.I)
+BOUNDARY = re.compile(r"(?<!\bDr)(?<!\bMr)(?<!\bMs)(?<!\b[ap]\.)(?<=[?!।。;.])\s+(?=\S)", re.I)
 FILLER = re.compile(r"(?:quick update|just an update|good point|yes|okay|ok|haan|हाँ|hmm|thanks|thank you)[.!।]*", re.I)
 CONFLICT = re.compile(r"\b(?:actually|cancel|instead|ignore|correction|make that|sorry|earlier|revised|"
                       r"rescheduled|maybe|unless|possibly|tentative|perhaps|if|not|never|nahi|no longer)\b|नहीं|मत ", re.I)
@@ -33,6 +33,12 @@ def _simple(phrase, line, question):
                   lambda m: str(NUM[m[1].lower()]) + " ", text, flags=re.I)
     if CONFLICT.search(text):
         return
+    hindi_time = re.search(r"(?:सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार) (?:सुबह|दोपहर|शाम|रात) "
+                           r"(?:[\d:]+|एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|ग्यारह|बारह) बजे", text)
+    if hindi_time:
+        subject = text.replace(hindi_time[0], "").strip()
+        if subject and subject != "है":
+            return "schedule", dict(base, text=subject, when=hindi_time[0])
     action = ROMAN_TASK.fullmatch(text) or HINDI_TASK.fullmatch(text)
     if (action and action[1].casefold() not in INVALID_OWNER
             and not re.search(r"\b(?:aur|karega|karegi|will)\b|और|करेगा|करेगी|बजे|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार", text[:action.start(2)] + action[2].rsplit(" ", 1)[0])):
@@ -50,7 +56,7 @@ def _simple(phrase, line, question):
             base.update(uncertain=True, reason="Check the connection to the preceding question.")
         if subject:
             return "schedule", dict(base, text=subject, when=hit[0])
-    if QUANTITY.search(text) and len(text) <= 240:
+    if ((QUANTITY.search(text) or re.search(r"रुपये|[०-९]", text)) and len(text) <= 240):
         return "notes", dict(base, text=text, title="Amounts and units")
     if re.search(r"^(?:i prefer|please (?:do not|don't)|my preference is|we decided|we agreed)\b", text, re.I):
         return "notes", dict(base, text=phrase, title="Preference or decision")
@@ -61,7 +67,11 @@ def extract(lines, questions):
     """Return verified templates and residual segments. No splitting across corrections."""
     found = {k: [] for k in GROUPS if questions or k != "questions"}
     remaining = []
-    if any(CONFLICT.search(l["text"]) for l in lines):
+    repair = corrected_statement(lines, questions)
+    if repair:
+        return repair, []
+    if any(CONFLICT.search(part) and not UNKNOWN.fullmatch(part)
+           for line in lines for part in BOUNDARY.split(line["text"].strip())):
         return found, lines
     for line in lines:
         unused = []
@@ -80,6 +90,8 @@ def extract(lines, questions):
                     i += 1
                     question = ""
                     continue
+            if question and questions and UNKNOWN.fullmatch(phrase):
+                continue
             if not phrase or FILLER.fullmatch(phrase):
                 continue
             if phrase.endswith("?"):
@@ -90,7 +102,9 @@ def extract(lines, questions):
                         item.update(uncertain=True, reason="Check the wording of the question.")
                     found["questions"].append(item)
                 continue
-            phrase = re.sub(r"^(?:yes|haan|हाँ|okay),\s*", "", phrase, flags=re.I)
+            phrase = re.sub(r"^(?:yes|haan|हाँ|okay|no),\s*", "", phrase, flags=re.I)
+            if phrase.lower().startswith("but ") and question:
+                phrase = phrase[4:]
             for clause in _clauses(phrase):
                 exact = structured_facts([dict(line, text=clause)], questions)
                 if exact:
@@ -108,3 +122,40 @@ def extract(lines, questions):
     if not any(found.values()) or (not any(found[g] for g in ("notes","schedule","actions")) and remaining):
         return {k: [] for k in found}, lines
     return found, remaining
+
+# Explicit repairs are kept verbatim only when the replacement stands on its own.
+# Never turn an unlabelled replacement ("sorry, 4") into a fact without its subject.
+REPAIR = re.compile(r"(?:\b(?:sorry|correction|make that|revised|actually|i mean|correct that to)\b|माफ़? करना)[:, ]+", re.I)
+UNKNOWN = re.compile(r"^(?:i (?:don't know|have not heard back)|pata nahi|still open|"
+                     r"पता नहीं|अभी पता नहीं|let me think|good point,? still open)[.।!]*$", re.I)
+
+
+def corrected_statement(lines, questions):
+    if len(lines) != 1:
+        return
+    line = lines[0]
+    parts = BOUNDARY.split(line["text"].strip())
+    statements = [p for p in parts if not p.endswith("?")]
+    if len(statements) != 1:
+        return
+    clause = statements[0]
+    repairs = list(REPAIR.finditer(clause))
+    if len(repairs) != 1 or len(clause) > 300 or re.search(r"\b(?:will|shall|must|deadline|before|after|until|by|meeting)\b", clause, re.I):
+        return
+    repair = repairs[0]
+    corrected = clause[repair.end():].strip()
+    if (len(corrected.split()) < 3 or CONFLICT.search(corrected)
+            or re.search(r"\b(?:will|shall|before|after|instead|or|might|except|don't|cannot)\b|[:₹$£€]?\d+:\d+", corrected, re.I)
+            or re.search(r"\b(?:and|also|plus|aur)\b|और", clause[:repair.start()], re.I)):
+        return
+    if not re.search(r"\d|\b(?:final|confirmed|is|hai)\b|पर|है", corrected, re.I):
+        return
+    out = {k: [] for k in GROUPS if questions or k != "questions"}
+    out["notes"].append(dict(title="Spoken correction", text=corrected, line_ids=[line["id"]]))
+    if questions:
+        out["questions"] = [dict(text=p, line_ids=[line["id"]]) for p in parts if p.endswith("?")]
+    if line.get("warnings"):
+        for items in out.values():
+            for item in items:
+                item.update(uncertain=True, reason="Confirm the correction against the recording.")
+    return out

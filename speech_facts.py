@@ -86,7 +86,8 @@ MEETING = re.compile(
 RESERVE = re.compile(r"(?:और )?(?P<topic>[^ ,]+(?: [^ ,]+)?) के लिए (?P<amount>₹[\d,]+) reserve रखना", re.I)
 TASK = re.compile(
     rf"(?P<owner>[^ ,.!?]+) will (?P<work>(?:complete|finish|deliver|submit|review|prepare|send|draft|"
-    rf"update|check|book|call|build|test|share|write|handle|publish|upload|order|collect|design|fix) "
+    rf"update|check|book|call|build|test|share|write|handle|publish|upload|order|collect|design|fix|"
+    rf"email|drive|renew|map|print|translate|arrange|organize|edit|record|pay|clean|pick|patch|transpose) "
     rf"[\w \u0900-\u097F-]{{1,100}}?)"
     rf"(?: by (?P<day>{DAY})(?=$|[ ,।.])|(?=$|[.,;।。]| and [^ ,]+ will ))", re.I)
 INVALID_OWNER = {"who","when","what","how","why","nobody","nothing","none","someone","anyone",

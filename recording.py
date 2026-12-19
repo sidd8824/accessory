@@ -380,6 +380,9 @@ def reviewed_notes(data):
                 for group, items in found.items():
                     result[group] = items + result.get(group, [])
                 result["engine"] = "Speech rules + Qwen"
+    # Questions have their own opt-in section. Never present a model's repeated
+    # question as a decision, even if it ended up in the wrong output group.
+    result["notes"] = [n for n in result["notes"] if not n["text"].strip().endswith("?")]
     return note_critic.review(result, lines, _ollama_json)
 
 
