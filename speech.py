@@ -158,7 +158,7 @@ _worker_lock = threading.Lock()
 _worker = None
 
 
-def _decode_qwen(path, model, language):
+def _decode_qwen(path, model, language, *, continuous=False, deadline=None):
     global _worker
     args = [str(ASR / "env/bin/python"), "-I", str(Path(__file__).with_name("asr_worker.py")), str(model)]
     env = {**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
@@ -168,7 +168,10 @@ def _decode_qwen(path, model, language):
     # Two final imports can overlap while the model is cold. Queue briefly
     # without extending the decode budget or blocking the Whisper preview.
     expires = time.monotonic() + 150
-    if not _worker_lock.acquire(timeout=25):
+    if deadline is not None:
+        expires = min(expires, deadline)
+    wait = min(25, max(0, expires - time.monotonic())) if deadline is not None else 25
+    if not wait or not _worker_lock.acquire(timeout=wait):
         raise RuntimeError("Speech engine busy. Retry after the current recording.")
     try:
         for attempt in range(2):
@@ -179,7 +182,7 @@ def _decode_qwen(path, model, language):
                 _worker = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                            stderr=subprocess.DEVNULL, env=env)
             try:
-                _worker.stdin.write((json.dumps([str(path), language]) + "\n").encode())
+                _worker.stdin.write((json.dumps([str(path), language, continuous]) + "\n").encode())
                 _worker.stdin.flush()
                 if not select.select([_worker.stdout], [], [], max(0, expires - time.monotonic()))[0]:
                     _worker.kill()
@@ -471,6 +474,19 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
                                       retry=False, deadline=deadline)["segments"]
                     original = [dict(l, warnings=list(l["warnings"])) for l in lines]
                     chosen = reconcile(lines, readings, witness, model_id)
+                    from speech_consensus import context_candidates, verify_context
+                    candidates = context_candidates(chosen or lines, witness, bool(chosen))
+                    if candidates and len(lines) > 1 and duration <= 24000 and deadline - time.monotonic() > 5:
+                        try:
+                            with TemporaryDirectory(prefix="wingman-context-") as folder:
+                                path = Path(folder) / "clip.wav"
+                                path.write_bytes(audio)
+                                raw = _decode_qwen(path, ASR_MODELS[model], "en", continuous=True, deadline=deadline)
+                            context = " ".join(part["text"].strip() for part in json.loads(raw))
+                            if not warnings(context, "en") and verify_context(candidates, context):
+                                report["notices"].append("Checked disputed wording with uninterrupted audio.")
+                        except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                            report["notices"].append("Continuous audio check unavailable.")
                     if chosen or any(l["text"] != o["text"] for l, o in zip(lines, original)):
                         report["primary_segments"] = original
                         report["notices"].append(f"Compared with Whisper {model_id.title()}. Review proposed wording.")

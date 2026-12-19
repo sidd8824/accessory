@@ -20,12 +20,13 @@ def spans(samples):
     yield start, len(samples)
 
 
-def transcribe(decoder, audio, language):
+def transcribe(decoder, audio, language, continuous=False):
     import numpy as np
     with wave.open(audio) as source:
         pcm = np.frombuffer(source.readframes(source.getnframes()), dtype="<i2").astype(np.float32)
     segments = []
-    for start, end in spans(pcm):
+    windows = [(0, len(pcm))] if continuous else spans(pcm)
+    for start, end in windows:
         result = decoder.generate(
             pcm[start:end] / 32768, language=None if language in ("auto", "mixed") else language,
             chunk_duration=24, max_tokens=512,

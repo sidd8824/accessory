@@ -239,3 +239,40 @@ def corroborate_budget(lines, turbo, witness):
     for line in lines:
         line["warnings"] = [w for w in line["warnings"]
                             if w != NUMBER_WARNING and not w.startswith("Readings differ.")]
+
+
+def context_candidates(lines, witness, proposed):
+    """Only check complete English tasks and past plans with a Whisper witness."""
+    candidates = []
+    if any(w != NUMBER_WARNING for line in witness for w in line.get("warnings", [])):
+        return candidates
+    for line in lines:
+        issues = line.get("warnings", [])
+        if len(issues) != 1 or not issues[0].startswith(("Readings differ.", "Whisper Turbo and ")):
+            continue
+        phrase = line["text"]
+        if (not re.fullmatch(r"(?:(?:So )?[A-Z][a-z]+ will [A-Za-z ]{3,100} by [A-Z][a-z]+|"
+                             r"Initially,? [A-Z][a-z]+ was supposed to [A-Za-z ]{2,80},? but [A-Za-z ']{2,60})[.]", phrase)
+                or re.search(r"\b(?:not|never|unless|if|instead|maybe|except|and|or|cancel|only)\b", phrase, re.I)):
+            continue
+        if not proposed and not any(l["start_ms"] < line["end_ms"] and l["end_ms"] > line["start_ms"]
+                                    and phrase in re.split(r"(?<=[.!?])\s+", l["text"]) for l in witness):
+            continue
+        candidates.append(line)
+    return candidates
+
+
+def verify_context(candidates, context):
+    """Require the full sentence, including the owner and deadline, exactly once."""
+    def normalized(sentence):
+        sentence = re.sub(r"^So now ", "So ", sentence)
+        sentence = re.sub(r"\b(she|he) \1's busy\b", r"\1 is busy", sentence)
+        return sentence.replace(",", "").casefold()
+
+    sentences = [normalized(s) for s in re.split(r"(?<=[.!?])\s+", context)]
+    changed = False
+    for line in candidates:
+        if sentences.count(normalized(line["text"])) == 1:
+            line["warnings"].clear()
+            changed = True
+    return changed

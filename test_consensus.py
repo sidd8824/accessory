@@ -93,3 +93,18 @@ class ConsensusTests(unittest.TestCase):
         self.assertTrue(reconcile(source, other, other, "small"))
         other[0]["text"] = other[0]["text"].replace("by Monday", "after Monday")
         self.assertFalse(reconcile(source, other, other, "small"))
+
+    def test_context_requires_exact_assignment_and_clean_evidence(self):
+        from speech_consensus import context_candidates, verify_context
+        source = self.line("Ada will submit the slides by Wednesday.")
+        source[0]["warnings"] = ["Readings differ. example"]
+        witness = self.line("Earlier discussion. Ada will submit the slides by Wednesday.")
+        self.assertFalse(context_candidates(source, self.line("Una will submit the slides by Wednesday."), False))
+        matches = context_candidates(source, witness, False)
+        for bad in ["Ada will submit the slides by Friday.", "Unless canceled, Ada will submit the slides by Wednesday.",
+                    "Ada will not submit the slides by Wednesday.", source[0]["text"] + " " + source[0]["text"]]:
+            self.assertFalse(verify_context(matches, bad))
+        self.assertTrue(verify_context(matches, witness[0]["text"]))
+        self.assertFalse(source[0]["warnings"])
+        source[0]["warnings"] = ["Weak speech recognition"]
+        self.assertFalse(context_candidates(source, witness, True))
