@@ -444,6 +444,25 @@ window.SpeechPilot = (() => {
           previous = next;
         }
         input.addEventListener("input", trackChanges);
+        const candidate = line.surname_candidate;
+        if (candidate && /^\p{Script=Devanagari}{2,40}$/u.test(candidate.heard) &&
+            /^[A-Z][a-z]{1,39}$/.test(candidate.suggested) &&
+            !matches.some(m => m.heard === candidate.heard)) {
+          const context = " " + candidate.heard + " के साथ";
+          const apply = document.createElement("button");
+          apply.type = "button";
+          apply.className = "btn";
+          apply.textContent = "Use " + candidate.suggested + " for " + candidate.heard;
+          apply.onclick = () => {
+            const at = input.value.indexOf(context);
+            if (at < 0 || at !== input.value.lastIndexOf(context))
+              return WM.toast("Check the edited name in the transcript.");
+            input.setRangeText(candidate.suggested, at + 1, at + 1 + candidate.heard.length, "preserve");
+            trackChanges();
+            apply.remove();
+          };
+          body.append(apply);
+        }
         for (const { heard, saved, pattern, auto } of matches) {
           const apply = document.createElement("button");
           apply.className = "btn";

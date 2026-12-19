@@ -144,6 +144,23 @@ const { chromium } = require("playwright-core");
     await page.waitForFunction(() => document.querySelector("#speech-lines textarea")?.value === "Original wording");
     await page.click("#speech-accept");
     assert.equal((await finish())[0].text, "Original wording");
+    await settings();
+    await page.check("#learn-terms");
+    await close();
+    for (const action of ["cancel", "accept"]) {
+      await page.evaluate(() => {
+        window.result = SpeechPilot.review({segments: [{
+          id:1, text:"प्रोफेसर वर्म्मा के साथ", start_ms:0, warnings:["Check time"],
+          surname_candidate:{heard:"वर्म्मा", suggested:"Verma"}
+        }]}, new Blob());
+      });
+      await page.getByText("Use Verma for वर्म्मा").click();
+      assert.equal(await page.inputValue("#speech-lines textarea"), "प्रोफेसर Verma के साथ");
+      await page.click("#speech-" + action);
+      const result = await finish();
+      if (result) assert.deepEqual(result[0].warnings, ["Check time"]);
+      assert.equal((await terms()).some(([a,b]) => a === "वर्म्मा" && b === "Verma"), action === "accept");
+    }
     assert.deepEqual(errors, []);
     console.log("Vocabulary consent, automatic reuse, undo, privacy, forgetting and Turbo coverage passed.");
   } finally {
