@@ -95,6 +95,11 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(result["state"], "draft")
         self.assertEqual(result["sources"], ["a"])
         self.assertIn(ACTION["text"], result["draft"])
+        addressed = ask("Draft a follow-up email to Rahul about the server budget")
+        self.assertEqual(addressed["state"], "draft")
+        self.assertEqual(addressed["sources"], ["s"])
+        self.assertTrue(addressed["draft"].startswith("Hi Rahul,"))
+        self.assertIn(SERVER["text"], addressed["draft"])
         for query in ["Send it", "Delete my notes", "Draft and send the email"]:
             self.assertEqual(ask(query, context=["a"])["state"], "blocked")
 

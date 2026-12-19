@@ -195,7 +195,8 @@ def answer(payload):
 
     if not isinstance(payload, dict) or not isinstance(payload.get("query"), str):
         return result("clarify", "What should I look up in your notes?")
-    q = payload["query"].casefold().strip().replace("’", "'")
+    raw_q = payload["query"].strip().replace("’", "'")
+    q = raw_q.casefold()
     if not q:
         return result("clarify", "What should I look up in your notes?")
     # A restated subject replaces the abandoned one. A revised date alone
@@ -203,6 +204,8 @@ def answer(payload):
     restated = re.split(r"\b(?:actually|i meant|correction|sorry)\b", q)[-1]
     if restated != q and _terms(_DATE.sub(" ", restated)) - _FACETS:
         q = restated.strip()
+        raw_q = re.split(r"\b(?:actually|i meant|correction|sorry)\b", raw_q, flags=re.I)[-1].strip()
+    recipient = ""
     if re.search(r"\b(draft|compose|write|prepare a reply)\b", q):
         skill = "draft"
     elif re.search(r"\b(summarize|summarise|summary|recap|highlights)\b", q):
@@ -211,6 +214,20 @@ def answer(payload):
         skill = "actions"
     if skill == "draft":
         q = re.sub(r"\b(?:to send|i can send)\b", "", q)
+        raw_q = re.sub(r"\b(?:to send|i can send)\b", "", raw_q, flags=re.I)
+        rec = re.search(
+            r"\bto\s+([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|"
+            r"(?!the\b|a\b|an\b|my\b|our\b|this\b|that\b|confirm\b|follow\b|ask\b|check\b|update\b|share\b)"
+            r"[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*)?)"
+            r"(?=\s+(?:about|regarding|on|for|from|with|covering|summarizing|today|yesterday|last)\b|[.,?!;\s]*$)",
+            raw_q,
+            re.I,
+        )
+        if rec:
+            recipient = rec.group(1).strip()
+            if "@" not in recipient:
+                recipient = " ".join(part.capitalize() if part.islower() else part for part in recipient.split())
+            q = (q[:rec.start()] + " " + q[rec.end():]).strip()
     q = re.sub(r"action items?|to-dos?", "actions", q)
     if re.search(r"(?:^(?:(?:can you|could you|please) )*|\band (?:then )?)"
                  r"(?:send|post|publish|delete|erase|schedule|book|cancel|forward|save|edit|set a reminder)\b", q):
@@ -304,6 +321,7 @@ def answer(payload):
     checks.append(f"Using {len(selected)} of {len(current)} matching sources")
     if skill == "draft":
         bullets = "\n".join(f"• {r.text}" for r in selected)
+        greeting = f"Hi {recipient}," if recipient else "Hi,"
         return result("draft", "Review this draft. Nothing has been sent.", selected,
-                      draft=f"Hi,\n\nHere’s a recap from the notes.\n\n{bullets}\n\nPlease let me know if anything needs correcting.")
+                      draft=f"{greeting}\n\nHere’s a recap from the notes.\n\n{bullets}\n\nPlease let me know if anything needs correcting.")
     return result("done", "\n\n".join(f"{r.title} · {r.day}\n{r.text}" for r in selected), selected)

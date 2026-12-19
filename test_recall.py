@@ -133,9 +133,11 @@ class RecallTests(unittest.TestCase):
 
     def test_silence_for_small_talk_and_unclear_notes(self):
         note = {"topic": "Render Server Pricing", "summary": "Budget: $38,200/mo."}
-        for speech in ("How are you?", "Good morning!", "Do you want to grab coffee?"):
+        for speech in ("How are you?", "Good morning!", "Do you want to grab coffee?", "Kya haal hai"):
             self.assertEqual(self.gate.decide(speech, note)["decision"], "SILENCE")
         self.assertEqual(self.gate.decide("Good morning! What was the server budget?", note)["decision"], "SPEAK")
+        self.assertEqual(self.gate.decide("Server ka budget kitna final hua tha", note)["decision"], "SPEAK")
+        self.assertEqual(self.gate.decide("Namaste, server budget kitna tha", note)["decision"], "SPEAK")
 
         unresolved = {
             "topic": "Server Budget",

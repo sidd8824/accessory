@@ -19,6 +19,9 @@ SMALL_TALK_PATTERNS = [
     r"\bsee you\b",
     r"\bsounds good\b",
     r"\bmakes sense\b",
+    r"\bkya haal(?: hai| chal)?\b",
+    r"\bkaise ho\b",
+    r"\bnamaste\b",
 ]
 
 INQUIRY_PATTERNS = [
@@ -27,6 +30,8 @@ INQUIRY_PATTERNS = [
     r"^how (much|many|long)\b",
     r"^(?:hey[, ]+)?(?:did we|was it|is the|do you remember|remember|remind me)\b",
     r"^can (?:you|we) (?:recall|tell me|remember)\b",
+    r"\b(?:kitna|kitne|kitni|kab|kya|kaun|kahan|kahaan|yaad hai|batao|batana)\b",
+    r"(?:कितना|कितने|कितनी|कब|क्या|कौन|कहाँ|कहां|याद है|बताओ|बताना)",
 ]
 
 
