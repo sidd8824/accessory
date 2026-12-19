@@ -95,3 +95,18 @@ class ContextTests(unittest.TestCase):
             self.assertFalse(pending)
             self.assertEqual(result["schedule"][0]["text"], "practice")
             self.assertEqual(result["schedule"][0]["when"], "Friday at 5 PM")
+
+    def test_name_boundary_and_timed_task(self):
+        result, rest = extract([dict(id=1,text="Maya Singh will review slides by Friday. Lena will submit papers by Monday at 3.30pm.")], True)
+        self.assertFalse(rest)
+        self.assertEqual(result["actions"][0]["owner"], "Maya Singh")
+        self.assertTrue(result["actions"][0]["uncertain"])
+        self.assertEqual(result["actions"][1]["deadline"], "Monday at 3:30 PM")
+
+    def test_overlap_preserves_day_without_assigning_ambiguous_time(self):
+        result, rest = extract([dict(id=1, text="Lena will submit papers by Friday at 6.30am.",
+                                     warnings=["Possible missing speech. Verify the amount and preceding deadline."])], True)
+        self.assertFalse(rest)
+        self.assertEqual(result["actions"][0]["deadline"], "Friday")
+        self.assertTrue(result["actions"][0]["uncertain"])
+        self.assertFalse(result["schedule"])

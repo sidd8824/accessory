@@ -59,6 +59,15 @@ def _simple(phrase, line, question, question_line=None):
         base.update(uncertain=True, reason="Check this detail against the recording.")
     text = re.sub(r"\b(" + "|".join(k for k,v in NUM.items() if 0 < v <= 12) + r") (?=[ap]\.?m\b)",
                   lambda m: str(NUM[m[1].lower()]) + " ", text, flags=re.I)
+    full_name = re.fullmatch(r"([A-Z][a-z]+) ([A-Z][a-z]+) (will .+)", text)
+    if full_name and all(w.casefold() not in INVALID_OWNER | {"if","unless","the","only","do","no","when","then"}
+                         for w in full_name.groups()[:2]):
+        single = structured_facts([dict(line, text=full_name[2] + " " + full_name[3])], False)
+        if single and len(single["actions"]) == 1 and not single["notes"] and not single["schedule"]:
+            task = single["actions"][0]
+            task.update(owner=full_name[1] + " " + full_name[2], uncertain=True,
+                        reason="Check whether the spoken name is one word or two.")
+            return "actions", task
     if NO_SEND.fullmatch(text):
         return "notes", dict(base, title="Do not send", text=phrase)
     if CONFLICT.search(text):
@@ -89,6 +98,16 @@ def _simple(phrase, line, question, question_line=None):
         return "actions", dict(base, text=action[2], owner=action[1], deadline=None)
     if len(times) == 1:
         hit = times[0]
+        if hit.re is WHEN and re.search(r"\bby\s*$", text[:hit.start()], re.I):
+            prefix = text[:hit.start()].strip()
+            timed = structured_facts([dict(line, text=prefix + " " + hit["day"])], False)
+            if timed and len(timed["actions"]) == 1 and not timed["notes"] and not timed["schedule"]:
+                task = timed["actions"][0]
+                if any("Possible missing speech" in w for w in line.get("warnings", [])):
+                    task.update(uncertain=True, reason="Verify the deadline. Overlapping speech may have joined two events.")
+                else:
+                    task["deadline"] = hit[0]
+                return "actions", task
         subject = re.sub(r"\b(?:on|at|ko|is|hai)$", "", text[:hit.start()].strip(), flags=re.I).strip()
         rest = text[hit.end():].strip()
         if rest and rest.lower() not in ("hai", "है"):

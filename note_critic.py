@@ -84,7 +84,9 @@ def audit(result, lines):
         owner, work, day = match.groups()
         if owner.lower() in INVALID_OWNER or re.search(r"\b(if|maybe|not|or|and|unless|never)\b",work,re.I):
             continue
-        related = [a for a in actions if (a.get("owner") or "").casefold() == owner.casefold()]
+        related = [a for a in actions if (a.get("owner") or "").casefold() == owner.casefold()
+                   or (a.get("owner") or "").endswith(" " + owner)
+                   and source[:match.end(1)].endswith(a["owner"])]
         if not any(day.casefold() in (a.get("deadline") or "").casefold() for a in related):
             findings.append(f"Check the task assigned to {owner} by {day}.")
             for task in related:

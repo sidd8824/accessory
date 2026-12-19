@@ -63,6 +63,7 @@ def normalize(text):
     text = re.sub(r"[^\s,।.?]+", lambda m: ALIASES.get(m[0], m[0]), text)
     text = re.sub(r"(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d+) (?:रुपीस|रुपीज|रुपये|rupees?)(?=\s|$|[।.])",
                   r"₹\1", text, flags=re.I)
+    text = re.sub(r"(?<![\d.:])([1-9]|1[0-2])\.([0-5]\d)(?=\s*[ap]\.?m\.?(?!\w))", r"\1:\2", text, flags=re.I)
     return MONEY.sub(money, CLOCK.sub(clock, text))
 
 
