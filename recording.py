@@ -6,6 +6,7 @@ from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from note_evidence import mismatch, explicit_questions
 from speech_facts import structured_facts, normalize, values
 from speech import analyze, models, speaker_paths
 
@@ -239,6 +240,9 @@ def _review_reason(group, item, lines, fixes, stale):
         return "Check the earlier amount or time against the spoken correction."
     if amounts - _quantities(source):
         return "Check the amount, unit or time against the cited speech."
+    linked = re.sub(r"(?i)(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\n(?=at \d)", r"\1 ", source)
+    if mismatch(item, linked):
+        return "Check the date, time or amount against the specific event."
     if any(day.casefold() not in words for day in DATE_WORD.findall(claim)):
         return "Check the date against the cited speech."
     if (len(_quantities(source)) > 1 and amounts and
@@ -332,6 +336,14 @@ def _checked_notes(raw, schema, segments, indexed):
             reason = _review_reason(name, item, [indexed[i] for i in item["line_ids"]], fixes, stale)
             if reason:
                 item.update(uncertain=True, reason=reason)
+    if "questions" in notes:
+        originals = list(explicit_questions(segments))
+        explicit_ids = {q["line_ids"][0] for q in originals}
+        inferred = [q for q in notes["questions"] if explicit_ids.isdisjoint(q["line_ids"])]
+        for original in originals:
+            if any(q.get("uncertain") and original["line_ids"] == q["line_ids"] for q in notes["questions"]):
+                original.update(uncertain=True, reason="Review the original spoken question.")
+        notes["questions"] = originals + inferred
     # Keep short negative decisions that the summarizer silently dropped.
     for line_id, line in indexed.items():
         text = line["text"].strip()
