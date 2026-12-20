@@ -7,6 +7,7 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 import note_critic
+import meeting_notes
 import conversation
 import finance_notes
 from note_evidence import mismatch, explicit_questions
@@ -411,7 +412,7 @@ def split_decisions(lines):
 def reviewed_notes(data):
     lines, _ = _validate(data)
     questions = data.get("questions") is True
-    result = structured_facts(lines, questions)
+    result = meeting_notes.extract(lines, questions) or structured_facts(lines, questions)
     if not result:
         fin = finance_notes.extract(lines, questions)
         if fin:

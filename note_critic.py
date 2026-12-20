@@ -90,6 +90,51 @@ def audit(result, lines):
     findings = []
     entries = [item for group in GROUPS for item in result.get(group, [])]
     actions = result.get("actions", [])
+    # A model can endorse both alternatives. Cross-check the output as a set.
+    def flag(items, message):
+        findings.append(message)
+        for row in items:
+            row.update(uncertain=True, reason=message)
+
+    by_work = {}
+    for task in actions:
+        work = re.sub(r"\bthe\b", "", task["text"].casefold())
+        by_work.setdefault(" ".join(work.split()), []).append(task)
+    for duplicates in by_work.values():
+        if len({(t.get("owner") or "").casefold() for t in duplicates}) > 1:
+            flag(duplicates, "Check conflicting owners for the same task.")
+    for i, q in enumerate(result.get("questions", [])):
+        tokens = set(re.findall(r"\w+", q["text"].casefold()))
+        for other in result["questions"][:i]:
+            previous = set(re.findall(r"\w+", other["text"].casefold()))
+            if (len(tokens & previous) >= 6 and len(tokens & previous) >= min(len(tokens), len(previous))*.8
+                    and any(abs(a-b) <= 1 for a in q.get("line_ids", []) for b in other.get("line_ids", []))):
+                flag([q, other], "Check repeated versions of the same question.")
+    budgets = {}
+    for note in result.get("notes", []):
+        amounts = tuple(re.findall(r"₹([0-9]+)", re.sub(r"(?<=\d),(?=\d)", "", normalize(note["text"]))))
+        if len(amounts) >= 2:
+            budgets.setdefault(amounts, []).append(note)
+    for repeated in budgets.values():
+        if len(repeated) > 1:
+            flag(repeated, "Check whether the same financial revision appears twice.")
+    meetings = [item for item in result.get("schedule", []) if "meeting" in item["text"].lower()]
+    if len(meetings) > 1:
+        for current in meetings:
+            old = re.search(rf"\bwas (?:on )?({DAY})\b", current["text"], re.I)
+            if old:
+                stale = [m for m in meetings if m is not current and
+                         (m.get("when") or "").lower().startswith(old[1].lower())]
+                if stale:
+                    flag(stale + [current], "An earlier meeting time may have been superseded.")
+    if re.search(r"\bremind me \w+ (?:hours?|minutes?) before [\w -]+ deadline\b", source, re.I):
+        if not any(a.get("lead_minutes") and a.get("deadline") for a in actions):
+            findings.append("Reminder needs a linked deadline and lead time.")
+    for first, second in zip(lines, lines[1:]):
+        if (re.search(r"\bwill,? (?:uh,? |ah,? )?\w+[.]?$", first["text"], re.I)
+                and re.search(r"\b(?:the|a) [\w -]+[.]?$", second["text"], re.I)
+                and not any(first["id"] in a.get("line_ids", []) for a in actions)):
+            findings.append(f"Check for a missing assignment near line {first['id']}.")
     assignments = re.compile(
         rf"\b([A-Z][\w'-]+) will[.]? ([^.!?;,]{{2,100}}?) by ((?i:{DAY}))\b")
     for match in assignments.finditer(source):
