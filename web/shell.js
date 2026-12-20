@@ -529,9 +529,13 @@ window.WM = (() => {
       case "wipe":
         confirm(
           "Clear Wingman data?",
-          "All notes, activity, preferences, reminders, memory and legacy audio from this app on this domain will be removed. This can’t be undone.",
+          "All notes, activity, preferences, reminders, memory, the local voice profile and legacy audio from this app on this domain will be removed. This can’t be undone.",
           "Clear data",
-          () => {
+          async () => {
+            if (window.VoiceStore?.local) {
+              try { await VoiceStore.clear(); }
+              catch { return toast("Couldn’t remove the voice profile. Clear browser site data."); }
+            }
             for (const k of Object.keys(localStorage))
               if (k.startsWith(prefix) || ["wingman.questions", "wingman.saved-recording-notes"].includes(k))
                 localStorage.removeItem(k);

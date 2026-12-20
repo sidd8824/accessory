@@ -32,8 +32,26 @@ const path = require("node:path");
       } finally { window.request = original; }
     });
     assert.deepEqual(await send(), [true, false, false]);
-    await page.click("#voice-sample");
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector("#voice-status").textContent.includes("Saved"));
+    assert.deepEqual(await send(), [true, false, false]);
+    assert(await page.evaluate(async () => !JSON.stringify(localStorage).includes(await VoiceStore.load())));
+    await page.evaluate(() => WM.update({private:true}));
     assert.deepEqual(await send(), [false, false, false]);
+    await page.evaluate(() => WM.update({private:false}));
+    await page.click(".rec-tools button");
+    await page.click("#voice-setup summary");
+    const reference = await page.evaluateHandle(() => VoiceStore.load());
+    await page.click("#voice-sample");
+    await page.waitForFunction(() => document.querySelector("#voice-status").textContent.includes("removed"));
+    assert.deepEqual(await send(), [false, false, false]);
+    await page.evaluate(async value => {
+      await VoiceStore.save(value);
+      document.querySelector("#preferences").close();
+      WM.action("wipe");
+    }, reference);
+    await Promise.all([page.waitForEvent("load"), page.click("#confirm-go")]);
+    assert.equal(await page.evaluate(() => VoiceStore.load()), "");
     console.log("Voice capture, cancel, enrollment, request scope and forgetting passed.");
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

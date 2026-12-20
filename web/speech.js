@@ -251,27 +251,63 @@ window.SpeechPilot = (() => {
       localStorage.setItem(key, JSON.stringify(saved));
     } catch { /* Storage can be blocked. */ }
   }
-  // The reference stays in this page's memory. Never put it in saved settings or diagnostics.
+  // A paired backend must never receive the profile saved on localhost.
+  const localVoice = () => VoiceStore.local && !state.remote;
+  const ready = "Ready · Saved in this browser on this Mac.";
+  let savedVoice = false, voiceVersion = 0;
+  const changes = VoiceStore.local && window.BroadcastChannel ? new BroadcastChannel("wingman-voice") : null;
   let voiceProfile = "", capture;
   function voiceStatus(message) {
     by("voice-status").textContent = message;
-    by("voice-sample").textContent = capture ? "Cancel sample" : voiceProfile ? "Forget my voice" : "Record 12 seconds";
+    by("voice-sample").textContent = capture ? "Cancel sample" : (voiceProfile || savedVoice) ? "Forget my voice" : "Record 12 seconds";
   }
   function releaseVoice(job) {
     clearTimeout(job.timer);
     job.stream?.getTracks().forEach(track => track.stop());
     if (job.context && job.context.state !== "closed") job.context.close().catch(() => {});
   }
-  function forgetVoice() {
+  function resetVoice() {
+    voiceVersion++;
+    savedVoice = false;
     if (capture) releaseVoice(capture);
     capture = null;
     voiceProfile = "";
     voiceStatus("No voice sample in this tab.");
   }
-  by("preferences").addEventListener("close", () => { if (capture) forgetVoice(); });
-  window.addEventListener("pagehide", forgetVoice);
+  async function restoreVoice() {
+    resetVoice();
+    if (!localVoice() || !state.voice_match) return;
+    const version = voiceVersion;
+    try {
+      const stored = await VoiceStore.load();
+      if (version !== voiceVersion) return;
+      savedVoice = !!stored;
+      voiceStatus(savedVoice ? ready : "No voice profile saved.");
+    } catch {
+      if (version === voiceVersion) {
+        savedVoice = true;
+        voiceStatus("Cannot read the saved profile. Forget it to enroll again.");
+      }
+    }
+  }
+  if (changes) changes.onmessage = () => restoreVoice();
+  window.addEventListener("pageshow", e => { if (e.persisted) restoreVoice(); });
+  by("preferences").addEventListener("close", () => { if (capture) resetVoice(); });
+  window.addEventListener("pagehide", resetVoice);
   by("voice-sample").onclick = async () => {
-    if (capture || voiceProfile) return forgetVoice();
+    if (capture || voiceProfile) return resetVoice();
+    if (savedVoice) {
+      try {
+        await VoiceStore.clear();
+        resetVoice();
+        changes?.postMessage("changed");
+        voiceStatus("Voice profile removed from this browser.");
+      } catch {
+        voiceStatus("Couldn’t remove the profile. Try again or clear site data.");
+      }
+      return;
+    }
+    voiceVersion++;
     if (WM.prefs().private) return voiceStatus("Voice matching is paused in private mode.");
     const job = capture = {};
     voiceStatus("Waiting for microphone permission…");
@@ -289,7 +325,7 @@ window.SpeechPilot = (() => {
       let offset = 0;
       job.timer = setTimeout(() => {
         if (capture === job) {
-          forgetVoice();
+          resetVoice();
           voiceStatus("Microphone timed out. Check your input and retry.");
         }
       }, 20000);
@@ -305,14 +341,30 @@ window.SpeechPilot = (() => {
           const result = await request("/api/voice-sample", { method: "POST", body: wav(pcm) });
           if (capture !== job) return;
           capture = null;
-          if (!result.profile || WM.prefs().private) return forgetVoice();
-          voiceProfile = result.profile;
+          if (!result.profile || WM.prefs().private) return resetVoice();
+          if (localVoice()) {
+            const version = voiceVersion;
+            by("voice-sample").disabled = true;
+            try {
+              await VoiceStore.save(result.profile);
+              changes?.postMessage("changed");
+              if (version !== voiceVersion) return;
+              savedVoice = true;
+            } catch {
+              if (version !== voiceVersion) return;
+              voiceProfile = result.profile;
+            } finally {
+              by("voice-sample").disabled = false;
+            }
+          } else voiceProfile = result.profile;
           by("speech-speakers").checked = true;
           remember.call(by("speech-speakers"));
-          voiceStatus("Ready for review in this tab. Look for “Possibly you” after recording.");
+          voiceStatus(savedVoice ? ready : localVoice()
+            ? "Ready in this tab only. Browser storage unavailable."
+            : "Ready for review in this tab. Look for “Possibly you” after recording.");
         } catch (error) {
           if (capture !== job) return;
-          forgetVoice();
+          resetVoice();
           voiceStatus(error.message);
         }
       };
@@ -320,12 +372,11 @@ window.SpeechPilot = (() => {
       await ctx.resume();
     } catch (error) {
       if (capture !== job) return;
-      forgetVoice();
+      resetVoice();
       voiceStatus("Couldn’t capture a sample. Check the microphone and permissions.");
     }
   };
   function configure(status) {
-    forgetVoice();
     by("voice-setup").hidden = !(status.voice_match && status.speakers);
     // Carry forward unambiguous, previously accepted single edits on upgrade.
     const legacy = pending();
@@ -336,6 +387,9 @@ window.SpeechPilot = (() => {
       if (!saveTerm(heard, saved, "auto")) break;
     }
     state = status;
+    if (localVoice()) by("voice-info").textContent =
+      "The 12-second sample is temporary. This browser saves your voice profile locally for future reviews on this Mac. Anyone using this browser profile can use it. Private mode pauses matching. Forget my voice removes it. A match cannot approve actions.";
+    restoreVoice();
     const choices = Object.entries(status.models || {});
     const select = by("speech-model");
     const seen = new Set();
@@ -399,8 +453,17 @@ window.SpeechPilot = (() => {
       verify: !preview && opts.model === "qwen-1.7b" ? "1" : "0",
       preview: preview ? "1" : "0",
     });
-    const headers = !preview && opts.speakers && voiceProfile && !WM.prefs().private
-      ? { "X-Wingman-Voice": voiceProfile } : {};
+    const headers = {};
+    if (!preview && opts.speakers && !WM.prefs().private) {
+      let profile = voiceProfile;
+      const version = voiceVersion;
+      if (localVoice() && !profile) {
+        try { profile = await VoiceStore.load(); }
+        catch { WM.toast("Voice profile unavailable. Using anonymous speakers."); }
+      }
+      if (version === voiceVersion && profile && !WM.prefs().private)
+        headers["X-Wingman-Voice"] = profile;
+    }
     return request("/api/transcribe?" + query, { method: "POST", headers, body: wav(pcm) });
   }
   async function start(stream, opts) {

@@ -12,7 +12,7 @@ const { chromium } = require("playwright-core");
     page.on("pageerror", e => errors.push(e.message));
     await page.route("**/*", route => {
       const file = new URL(route.request().url()).pathname.slice(1) || "index.html";
-      return ["index.html", "assets/lucide.min.js", "shell.js", "speech.js", "styles.css"].includes(file)
+      return ["index.html", "assets/lucide.min.js", "shell.js", "voice-store.js", "speech.js", "styles.css"].includes(file)
         ? route.fulfill({ path: path.join(__dirname, "../web", file) })
         : route.abort();
     });

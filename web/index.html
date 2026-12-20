@@ -21,6 +21,7 @@
     <script defer src="/agent.js"></script>
     <script defer src="/assistant.js"></script>
     <script defer src="/vault.js"></script>
+    <script defer src="/voice-store.js"></script>
     <script defer src="/speech.js"></script>
     <script defer src="/developer.js"></script>
     <script defer src="/app.js"></script>
@@ -161,7 +162,7 @@
           <summary>Recognize my voice · Experimental</summary>
           <p>Speak alone for 12 seconds. Try reading this aloud.</p>
           <p>“Today I’m checking the project notes. We agreed to review the prototype on Friday. Please remind me to check the budget and prepare a list of questions for our next meeting.”</p>
-          <p class="subtle">Your Mac compares your voice for transcript review only. The sample is processed in memory. The voice profile stays in this tab and goes to the connected Mac with speaker checks. Reload to clear it. Saved notes keep time-stamped match results only. Voice matching cannot approve actions.</p>
+          <p class="subtle" id="voice-info">Your Mac processes the sample in memory. The voice profile stays in this tab and goes to the paired Mac for speaker checks. Reload to clear it. Voice matching cannot approve actions.</p>
           <button type="button" class="btn" id="voice-sample">Record 12 seconds</button>
           <p id="voice-status" role="status" class="subtle"></p>
         </details>
