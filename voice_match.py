@@ -115,11 +115,14 @@ def annotate(report, audio, profile):
         pcm = samples(audio)
         candidates = []
         for row in report["segments"]:
+            row["voice_check"] = "unclear"
             if not (row.get("speaker") or "").startswith("Speaker "):
                 continue
+            row["voice_check"] = "duration"
             start, end = row["start_ms"]*16, row["end_ms"]*16
             clip = pcm[max(0, start):end]
             if 3*RATE <= len(clip) <= 20*RATE:
+                row["voice_check"] = "limit"
                 candidates.append((row, clip))
         if not candidates:
             report["notices"].append("No clear single-speaker lines of 3–20 seconds to compare.")
@@ -128,10 +131,15 @@ def annotate(report, audio, profile):
             report["notices"].append("Voice comparison limited to the first 20 eligible lines.")
         rows = candidates[:20]
         for (row, _), vector in zip(rows, vectors([clip for _, clip in rows])):
+            row["voice_check"] = "no_match"
             if similarity(owner, vector) >= 0.65:
+                row["voice_check"] = "possible"
                 row["possible_owner"] = True
         report["notices"].append("Possible voice matches are estimates. Check each speaker before saving.")
     except (ValueError, RuntimeError, TypeError):
+        for row in report["segments"]:
+            row.pop("possible_owner", None)
+            row["voice_check"] = "unavailable"
         report["notices"].append("Voice comparison unavailable. Review anonymous labels.")
 
 

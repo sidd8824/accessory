@@ -412,7 +412,21 @@ function run(fn) {
     WM.toast(error.message);
   }
 }
-function saveNote(title, items, engine = "Manual", created = Date.now(), review = "") {
+// Only review metadata survives. Keep identity estimates out of task owners and search.
+function voiceAudit(segments) {
+  const labels = new Map([
+    ["possible", "Possibly you"], ["no_match", "No confident match"],
+    ["unclear", "Skipped · unclear speaker"], ["duration", "Skipped · outside 3–20 seconds"],
+    ["limit", "Skipped · comparison limit"], ["unavailable", "Comparison unavailable"],
+  ]);
+  return segments.flatMap(line => {
+    if (!labels.has(line.voice_check)) return [];
+    const speaker = /^Speaker [0-9]+$/.test(line.speaker) ? line.speaker : "Unclear";
+    return [time(line.start_ms) + " · " + speaker + " · " + labels.get(line.voice_check)];
+  });
+}
+
+function saveNote(title, items, engine = "Manual", created = Date.now(), review = "", voiceChecks = []) {
   const id = crypto.randomUUID();
   const isGenerated = engine !== "Manual" && engine !== "Sample";
   const hasFinancial = items.some(i => i.financial);
@@ -425,6 +439,7 @@ function saveNote(title, items, engine = "Manual", created = Date.now(), review 
     ...(draft ? { draft: true } : {}),
     ...(updates.length ? { updates } : {}),
     ...(review ? { review } : {}),
+    ...(voiceChecks.length ? { voiceChecks } : {}),
   };
   if (WM.prefs().private) {
     WM.modal(
@@ -919,6 +934,14 @@ function renderSaved(expand) {
       }
       group.append(ubox);
     }
+    if (entry.voiceChecks?.length) {
+      const log = make("details", "", "fixes-group");
+      const matches = entry.voiceChecks.filter(line => line.endsWith("Possibly you")).length;
+      log.append(make("summary", "Voice review · " + matches + (matches === 1 ? " possible match" : " possible matches")));
+      log.append(make("p", "Estimates only. A voice match does not assign work or verify identity.", "subtle"));
+      for (const line of entry.voiceChecks) log.append(make("p", line, "subtle"));
+      group.append(log);
+    }
     if (entry.review) {
       // Recompute after confirmation or deletion, including older saved notes.
       const original = entry.review.replace(/^\d+ items? needs? review across all checks\. /, "");
@@ -1285,7 +1308,7 @@ async function processAudio() {
       engine = model + " · Extracted highlights";
     }
     if (!items.length) throw new Error("No usable notes found. Discard to start over.");
-    const id = saveNote(noteTitle(items), items, engine, created, review);
+    const id = saveNote(noteTitle(items), items, engine, created, review, voiceAudit(segments));
     if (pending.dev) {
       pending.dev.timings.push({ stage: "notes", ms: Math.round(performance.now() - noteStarted) });
       await DevRuns.save(pending, "complete", { note: { id, title: noteTitle(items), items, engine } });

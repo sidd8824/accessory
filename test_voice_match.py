@@ -29,6 +29,8 @@ class SpeakerChecks(unittest.TestCase):
         annotate(report, wav(4), profile)
         self.assertEqual([s.get("possible_owner", False) for s in report["segments"]],
                          [True, False, False, False])
+        self.assertEqual([r["voice_check"] for r in report["segments"]],
+                         ["possible", "no_match", "unclear", "unclear"])
         self.assertEqual(report["segments"][0]["speaker"], "Speaker 1")
         self.assertEqual(len(extract.call_args.args[0]), 2)
 
