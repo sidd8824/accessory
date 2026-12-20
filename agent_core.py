@@ -1,6 +1,7 @@
 """Stateless note assistant. Dates use the host's local calendar, like the recorder."""
 
 from recall_language import tokens, UNSURE
+from assistant_tools import draft_greeting, draft_recipient
 from agent_compare import comparison_subject, compare
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -216,23 +217,16 @@ def answer(payload):
     if skill == "draft":
         q = re.sub(r"\b(?:to send|i can send)\b", "", q)
         raw_q = re.sub(r"\b(?:to send|i can send)\b", "", raw_q, flags=re.I)
-        rec = re.search(
-            r"\bto\s+([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|"
-            r"(?!the\b|a\b|an\b|my\b|our\b|this\b|that\b|confirm\b|follow\b|ask\b|check\b|update\b|share\b)"
-            r"[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*)?)"
-            r"(?=\s+(?:about|regarding|on|for|from|with|covering|summarizing|today|yesterday|last)\b|[.,?!;\s]*$)",
-            raw_q,
-            re.I,
-        )
-        if rec:
-            recipient = rec.group(1).strip()
-            if "@" not in recipient:
-                recipient = " ".join(part.capitalize() if part.islower() else part for part in recipient.split())
-            q = (q[:rec.start()] + " " + q[rec.end():]).strip()
     q = re.sub(r"action items?|to-dos?", "actions", q)
     if re.search(r"(?:^(?:(?:can you|could you|please) )*|\band (?:then )?)"
                  r"(?:send|post|publish|delete|erase|schedule|book|cancel|forward|save|edit|set a reminder)\b", q):
         return result("blocked", "I can read notes and prepare drafts here. No changes were made.")
+    if skill == "draft" and re.search(r"\b(?:e-?mail|mail|to)\b", q):
+        try:
+            recipient, lookup = draft_recipient(raw_q)
+        except ValueError as exc:
+            return result("clarify", str(exc), needsRecipient=True)
+        q = lookup.casefold().replace("e-mail", "email")
     checks.append("Read-only request")
     try:
         now = payload.get("now")
@@ -322,7 +316,7 @@ def answer(payload):
     checks.append(f"Using {len(selected)} of {len(current)} matching sources")
     if skill == "draft":
         bullets = "\n".join(f"• {r.text}" for r in selected)
-        greeting = f"Hi {recipient}," if recipient else "Hi,"
-        return result("draft", "Review this draft. Nothing has been sent.", selected,
+        greeting = draft_greeting(recipient)
+        return result("draft", "Review this draft. Nothing has been sent.", selected, recipient=recipient,
                       draft=f"{greeting}\n\nHere’s a recap from the notes.\n\n{bullets}\n\nPlease let me know if anything needs correcting.")
     return result("done", "\n\n".join(f"{r.title} · {r.day}\n{r.text}" for r in selected), selected)

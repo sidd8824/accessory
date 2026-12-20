@@ -96,7 +96,7 @@ class AgentTests(unittest.TestCase):
             source("b", "सर्वर बजट", "बजट ₹45,000 है।")])["sources"], ["b"])
 
     def test_draft_and_external_requests(self):
-        result = ask("Draft a follow-up email about that", context=["a"])
+        result = ask("Draft a follow-up email to Rahul about that", context=["a"])
         self.assertEqual(result["state"], "draft")
         self.assertEqual(result["sources"], ["a"])
         self.assertIn(ACTION["text"], result["draft"])
@@ -107,6 +107,25 @@ class AgentTests(unittest.TestCase):
         self.assertIn(SERVER["text"], addressed["draft"])
         for query in ["Send it", "Delete my notes", "Draft and send the email"]:
             self.assertEqual(ask(query, context=["a"])["state"], "blocked")
+
+    def test_email_recipient_parity(self):
+        from assistant_tools import draft_email
+        note = {"summary": SERVER["text"], "topic": SERVER["title"]}
+        for target in ("Rahul", "rahul@example.com", "Rahul Dev Sharma"):
+            query = f"Draft an email to {target} about the server budget"
+            draft = draft_email(query, note)
+            response = ask(query)
+            self.assertEqual(response["recipient"], draft.recipient)
+            self.assertEqual(response["draft"].splitlines()[0], draft.body.splitlines()[0])
+            self.assertEqual(response["sources"], ["s"])
+        for target in ("", " to him", " to Rahul and Mira", " to the team"):
+            query = f"Draft an email{target} about the server budget"
+            with self.assertRaises(ValueError) as error:
+                draft_email(query, note)
+            response = ask(query)
+            self.assertEqual(response["text"], str(error.exception))
+            self.assertEqual(response["state"], "clarify")
+            self.assertNotIn("draft", response)
 
     def test_actions_and_decisions(self):
         self.assertEqual(ask("List my action items")["sources"], ["a"])

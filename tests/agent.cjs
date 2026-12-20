@@ -64,6 +64,8 @@ const assert = require("node:assert/strict");
     await p.waitForFunction(() => document.getElementById("toasts").textContent.includes("changed"));
     assert.match(await ask("What about that?"), /source changed/);
     assert.match(await ask("What is the studio budget?"), /52,000/);
+    assert.match(await ask("Draft an email about that"), /Who should receive/);
+    assert.match(await ask("rahul@example.com"), /Hi,.*52,000/s);
     await p.click("[data-wa=new]");
     assert.equal(await p.evaluate(() => WingAgent.active), false);
     await p.click("[data-wa=sources]");

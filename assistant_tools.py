@@ -8,6 +8,7 @@ import re
 import ssl
 import sys
 from dataclasses import dataclass
+from recall_language import tokens
 from http.client import HTTPException
 from unicodedata import category
 from urllib.error import URLError
@@ -272,29 +273,47 @@ class TavilySearch:
             return None
 
 
-_EMAIL_REQUEST = re.compile(
-    r"(?:please\s+)?(?:draft|write|compose)\s+(?:an?\s+)?"
-    r"(?:follow[- ]up\s+)?(?:email|e-mail)\s+to\s+(.+)",
-    re.I,
-)
-_EMAIL_ADDRESS = re.compile(r"[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+_EMAIL_ADDRESS = re.compile(r"[\w.+%-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 _RECIPIENT_NAME = re.compile(r"[^\W\d_]+(?:[-'’ ][^\W\d_]+)*")
 _AMBIGUOUS_RECIPIENT = re.compile(
-    r"\b(?:and|or|cc|bcc|him|her|them|someone|my|our|the|about|regarding|with|today|tomorrow|tonight|yesterday|next|at|by)\b", re.I
+    r"\b(?:and|or|cc|bcc|him|her|them|someone|everyone|team|group|me|us|you|my|our|the|"
+    r"this|that|a|an|confirm|follow|ask|check|update|share|send|about|regarding|with|"
+    r"today|tomorrow|tonight|yesterday|next|at|by)\b", re.I
 )
+_TOPIC = re.compile(r"\s+(?:about|regarding|on|for|from|with|covering|summarizing|today|yesterday|last)\b", re.I)
+
+
+def draft_recipient(request: str) -> tuple[str, str]:
+    """Remove the addressee from source lookup, keeping any topic or date."""
+    request = " ".join(request.split()).rstrip("?.! ")
+    match = re.search(r"\bto\s+(.+)", request, re.I)
+    if match and re.search(r"\be-?mail\b", request[:match.start()], re.I) and not re.search(
+        r"\be-?mail\s*$", request[:match.start()], re.I
+    ):
+        match = None
+    if not match:
+        raise ValueError("Who should receive the draft? Try asking for a follow-up email to Rahul.")
+    tail = match[1]
+    topic = _TOPIC.search(tail)
+    end = topic.start() if topic else len(tail)
+    recipient = " ".join(tail[:end].rstrip(",").split())
+    if not _EMAIL_ADDRESS.fullmatch(recipient):
+        if not _RECIPIENT_NAME.fullmatch(recipient) or _AMBIGUOUS_RECIPIENT.search(recipient):
+            raise ValueError("Give one recipient's name or email address for the draft.")
+        recipient = " ".join(part.capitalize() if part.islower() else part for part in recipient.split())
+    return recipient, request[:match.start()] + tail[end:]
+
+
+def draft_greeting(recipient: str) -> str:
+    return f"Hi {recipient}," if recipient and "@" not in recipient else "Hi,"
 
 
 def draft_email(request: str, memory: dict | None = None) -> EmailDraft:
     """Draft to one named recipient or address using the selected local summary."""
-    match = _EMAIL_REQUEST.fullmatch(request.strip().rstrip("?.! "))
-    if not match:
+    if not re.match(r"^\s*(?:please\s+)?(?:draft|write|compose)\s+(?:an?\s+)?"
+                    r"(?:follow[- ]up\s+)?e-?mail\b", request, re.I):
         raise ValueError("Who should receive the draft? Try asking for a follow-up email to Rahul.")
-
-    recipient = " ".join(match[1].split())
-    if not _EMAIL_ADDRESS.fullmatch(recipient) and (
-        not _RECIPIENT_NAME.fullmatch(recipient) or _AMBIGUOUS_RECIPIENT.search(recipient)
-    ):
-        raise ValueError("Give one recipient's name or email address for the draft.")
+    recipient, lookup = draft_recipient(request)
 
     memory = memory or {}
     summary = memory.get("summary")
@@ -303,8 +322,13 @@ def draft_email(request: str, memory: dict | None = None) -> EmailDraft:
 
     topic = memory.get("topic")
     topic = " ".join(topic.split()) if isinstance(topic, str) else ""
+    # This route only has one selected note. Never silently use it for a different topic.
+    suffix = re.split(r"\be-?mail\b", lookup, maxsplit=1, flags=re.I)[-1]
+    requested = tokens(suffix) - set("about regarding on for from with covering summarizing the a an that this it".split())
+    if not requested <= tokens(topic + " " + summary):
+        raise ValueError("Choose a saved note matching the requested topic before drafting.")
     subject = f"Follow-up on {topic}" if topic else "Following up"
-    greeting = "Hi," if "@" in recipient else f"Hi {recipient},"
+    greeting = draft_greeting(recipient)
     body = (
         f"{greeting}\n\nI wanted to follow up and recap where things stand.\n\n"
         f"{summary.strip()}\n\nLet me know if I missed anything.\n\nThanks"

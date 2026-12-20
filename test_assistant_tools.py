@@ -127,6 +127,11 @@ class DraftEmailTest(unittest.TestCase):
         self.assertEqual(draft.subject, "Following up")
         self.assertTrue(draft.body.startswith("Hi,"))
 
+    def test_draft_rejects_unrelated_selected_note(self):
+        with self.assertRaisesRegex(ValueError, "matching"):
+            draft_email("Draft an email to Rahul about the studio budget",
+                        {"topic": "Travel budget", "summary": "Train tickets cost ₹500."})
+
     def test_draft_asks_for_missing_recipient_or_summary(self):
         for request in ("Draft an email", "Draft an email to him", "Draft an email to Rahul and Priya"):
             with self.subTest(request=request), self.assertRaisesRegex(ValueError, "recipient|receive"):

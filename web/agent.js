@@ -5,12 +5,14 @@ window.WingAgent = (() => {
     scope = "",
     imports = [],
     context = [],
+    pendingDraft = null,
     busy = false;
   const $ = (id) => document.getElementById(id);
   function reset() {
     generation++;
     scope = "";
     imports = [];
+    pendingDraft = null;
     context = [];
     busy = false;
   }
@@ -128,6 +130,8 @@ window.WingAgent = (() => {
   }
   async function run(query, onResult, web = false) {
     if (busy) return WM.toast("Finish the current lookup or cancel it first.");
+    const pending = pendingDraft;
+    pendingDraft = null;
     const version = ++generation;
     busy = true;
     const current = () => version === generation && !WM.prefs().private;
@@ -157,8 +161,16 @@ window.WingAgent = (() => {
         context = [];
         throw new Error("A previous source changed. Ask again with the topic or choose a new source.");
       }
+      // A short recipient reply belongs only to the immediately preceding
+      // draft request, and only while the source collection is unchanged.
+      if (pending && /^(?:[\w.+%-]+@[\w.-]+|[\p{L}'’-]+(?: [\p{L}'’-]+){0,3})$/u.test(query)
+          && !/^(?:cancel|stop|no|yes|send|what|when|where|why|how|draft|write|compose|summari[sz]e)\b/i.test(query)) {
+        if (snapshot !== pending.snapshot) throw new Error("Sources changed. Ask for the draft again.");
+        query = pending.query.replace(/\be-?mail\b/i, (word) => word + " to " + query);
+      }
       const initial =
-        !context.length && scope !== "all" && /\b(this|that|these|those|it|them)\b/i.test(query);
+        !context.length && scope !== "all" &&
+        (/\b(this|that|these|those|it|them)\b/i.test(query) || /\b(?:draft|write|compose)\b.*\be-?mail\b/i.test(query));
       const response = await Recorder.agent({
         query,
         sources: rows,
@@ -172,7 +184,10 @@ window.WingAgent = (() => {
       const ref = { ids: response.sources, digest: await digest(chosen) };
       if (!current()) return;
       if (JSON.stringify(all()) !== snapshot) throw new Error("Sources changed during review. Ask again.");
-      context = chosen;
+      if (response.needsRecipient) {
+        if (/\be-?mail\b/i.test(query) && !/\bto\b/i.test(query))
+          pendingDraft = { query, snapshot };
+      } else context = chosen;
       publish({
         ...response,
         ref,
