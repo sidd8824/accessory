@@ -110,6 +110,42 @@ const { chromium } = require("playwright-core");
       {kind:"Notes", text:"I will handle design", source:"00:01"},
       {kind:"Action items", text:"Handle design", detail:"I (speaker)", source:"00:04"},
     ]).length), 2);
+    const repeat = await page.evaluate(() => {
+      const note = (text, source = "00:04") => ({text, kind:"Notes", source, uncertain:true, detail:""});
+      const fix = (a,b,src) => ({...note("“"+a+"” → “"+b+"”",src),kind:"Suggested transcript fixes"});
+      const input = [
+        {...note("We discussed to increase the budget to ₹40,000"),financial:true},
+        {...note("Increase budget to ₹40,000"),financial:true},
+        note("Rohan and Speaker 1 discussed the atlas prototype","00:01"),
+        note("Finish testing by Tuesday"),
+        {...note("Speaker 1 will finish testing by Tuesday"),kind:"Action items",detail:"Speaker 1 · Tuesday"},
+        {...note("Rohit will handle design"),kind:"Action items",detail:"Rohit"},
+        fix("Rohan and I discussed Atlas.", "Rohit and I discussed Atlas.", "00:01"),
+        fix("Rohan will handle design.", "Rohit will handle design.", "00:04"),
+      ];
+      const single = organizeRecording(structuredClone(input.slice(0,-1)));
+      const conflict = structuredClone(input);
+      conflict[1].text = "Increase budget to ₹41,000";
+      const items = organizeRecording(input);
+      saveNote(noteTitle(items), items, "Speech rules", Date.now(), "", voiceAudit([
+        {start_ms:1000,speaker:"Speaker 1",voice_check:"possible",voice_group:1},
+        {start_ms:4000,speaker:"Speaker 1",voice_check:"possible",voice_group:1},
+      ]));
+      return {items, single, conflict:organizeRecording(conflict)};
+    });
+    assert.equal(repeat.items.length, 4);
+    assert.match(repeat.items[0].text, /^Discussed/);
+    assert.equal(repeat.items[2].text, "Finish testing");
+    assert.equal(repeat.items[2].detail, "Speaker 1 · Tuesday");
+    assert.equal(repeat.conflict.filter(i => i.financial).length, 2);
+    assert(!repeat.single.some(i => i.nameChoice));
+    assert.equal(repeat.items[1].nameChoice.suggested, "Rohit");
+    const top = page.locator("#saved .panel").first();
+    assert.match(await top.innerText(), /Voice review · 1 possible match/);
+    await top.getByRole("button", {name:"Use Rohit here"}).click();
+    const amended = await page.evaluate(() => Recorder.notes()[0]);
+    assert(amended.draft && amended.items[1].uncertain);
+    assert.match(amended.items[1].text, /^Rohit and Speaker 1/);
     assert.deepEqual(errors, []);
     console.log("Financial draft review, cross-note updates, command edits, deadline recalculation and confirm passed.");
   } finally {

@@ -352,6 +352,68 @@ function organizeRecording(items) {
     if (task.uncertain && owner && /^[A-Z][a-z'-]+$/.test(owner) && people.size && !people.has(owner))
       task.reason = [task.reason, "Check whether " + owner + " and " + [...people].join(", ") + " are different people."].filter(Boolean).join(" ");
   }
+  // Some models copy the full commitment into both sections. Require
+  // the same owner, deadline and source before removing the shorter note.
+  for (const task of tasks) {
+    const [owner, due, extra] = (task.detail || "").split(" · ");
+    if (!owner || extra || !task.uncertain || task.reviewPair || task.status) continue;
+    const prefix = owner + " will ";
+    if (!task.text.startsWith(prefix)) continue;
+    const work = task.text.slice(prefix.length).replace(/[.]$/, "");
+    if (!/^(finish|handle|prepare|complete|review|submit|deliver|design|build) /i.test(work)) continue;
+    if (due && !work.endsWith(" by " + due)) continue;
+    for (const n of notes) {
+      if (!n.financial && !n.status && !n.detail && same(n, task) && normal(n.text) === normal(work))
+        fold(n, task);
+    }
+    const bare = due ? work.slice(0, -(" by " + due).length) : work;
+    task.text = bare[0].toUpperCase() + bare.slice(1);
+  }
+  // Discussion is weaker evidence than approval. A bare restatement must
+  // not turn a proposed change into an approved amount.
+  for (const n of notes.filter(i => i.financial && i.uncertain && !i.status)) {
+    const hit = n.text.match(/^we discussed (?:to )?(increase|reduce|raise|lower) (?:the )?budget to (₹[\d,]+)[.]?$/i);
+    if (!hit) continue;
+    const bare = normal(hit[1] + " budget to " + hit[2]);
+    const others = notes.filter(i => i !== n && i.financial && i.uncertain && !i.status &&
+      !i.detail && same(i, n) && normal(i.text) === bare);
+    if (others.length !== 1) continue;
+    fold(others[0], n);
+    n.title = "Budget discussion";
+    n.text = "Discussed a budget " + ({increase:"increase", reduce:"reduction", raise:"increase", lower:"reduction"})[hit[1].toLowerCase()] + " to " + hit[2] + ".";
+    n.reason = "Confirm the amount and whether it was approved or only discussed.";
+  }
+  // Consolidate repeated name alternatives into a review hint. Do not
+  // rewrite the original speaker, learn an alias or assign anyone a task.
+  const alternatives = [];
+  for (const fix of items.filter(i => i.kind === "Suggested transcript fixes" && i.uncertain)) {
+    const pair = fix.text.match(/^“(.+)” → “(.+)”$/u);
+    if (!pair || !fix.source) continue;
+    const names = s => [...s.matchAll(/\b([A-Z][a-z'-]{2,30}) (?=and I discussed\b|will (?:handle|finish|prepare|review|complete)\b)/g)];
+    const before = names(pair[1]), after = names(pair[2]);
+    if (before.length !== 1 || after.length !== 1 || before[0][1] === after[0][1]) continue;
+    const heard = before[0][1], suggested = after[0][1];
+    const simplify = s => normal(s).replace(/i['’]ll/g, "i will").replace(/back end/g, "backend").replace(/ the$/, "");
+    const original = simplify(pair[1].replace(before[0][0], suggested + " "));
+    const revised = simplify(pair[2]);
+    if (original !== revised && !(revised.startsWith(original + " ") &&
+        tasks.some(t => same(t, fix) && t.detail === suggested && revised.endsWith(simplify(t.text))))) continue;
+    alternatives.push({fix, heard, suggested});
+  }
+  for (const {fix, heard, suggested} of alternatives) {
+    const choices = alternatives.filter(a => a.heard === heard);
+    if (choices.some(a => a.suggested !== suggested) || new Set(choices.map(a => a.fix.source)).size < 2) continue;
+    const owner = tasks.find(t => t.detail?.split(" · ")[0] === suggested && t.uncertain &&
+      choices.some(a => same(t, a.fix)));
+    const meeting = notes.find(n => n.uncertain && n.text.startsWith(heard + " and ") &&
+      choices.some(a => same(n, a.fix)) && /\bdiscussed\b/i.test(n.text));
+    if (!owner || !meeting || !same(fix, meeting) && !same(fix, owner)) continue;
+    meeting.nameChoice = { heard, suggested };
+    meeting.reason = "Two transcript suggestions read “" + suggested + "” instead of “" + heard +
+      "”. Check whether this participant and the task owner are the same person.";
+    owner.reason = "Check the owner. The transcript also contained “" + heard + "”.";
+    remove.add(fix);
+  }
   return items.filter(i => !remove.has(i));
 }
 
@@ -1099,6 +1161,16 @@ function renderSaved(expand) {
         if (item.source) body.append(make("small", item.source));
         if (item.uncertain) {
           body.append(make("small", "Review needed · " + (item.reason || "Check the original wording.")));
+          const choice = item.nameChoice;
+          if (choice && item.text.startsWith(choice.heard + " and ") &&
+              /^[A-Z][a-z'-]{2,30}$/.test(choice.suggested)) {
+            uiButton(body, "pencil", "Use " + choice.suggested + " here", () => {
+              const next = { ...item, text: choice.suggested + item.text.slice(choice.heard.length),
+                reason: "Name updated for this mention. Review the discussion before confirming." };
+              delete next.nameChoice;
+              changeNote(entry, entry.items.map(i => i === item ? next : i));
+            });
+          }
           const pair = groups.get(item.reviewPair);
           if (pair?.length === 2 && pair.some(i => i.kind === "Schedule"))
             uiButton(body, "scan-eye", "Review both", () => reviewPair(entry, pair));
