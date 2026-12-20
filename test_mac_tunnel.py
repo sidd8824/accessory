@@ -31,6 +31,8 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(self.call("OPTIONS", "/api/agent", token=""), 204)
         self.assertEqual(self.call("POST", "/api/agent", token="bad"), 401)
         self.assertEqual(self.call("GET", "/api/agent"), 405)
+        self.assertEqual(self.call("POST", "/api/voice-sample", token="bad"), 401)
+        self.assertEqual(self.call("OPTIONS", "/api/voice-sample", token=""), 204)
         self.assertEqual(self.call(origin="https://example.org"), 403)
         self.assertEqual(self.call("POST", "/api/evaluate"), 404)
         self.assertEqual(self.call(path="/"), 404)

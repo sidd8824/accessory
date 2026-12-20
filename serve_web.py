@@ -5,6 +5,7 @@ import json
 import threading
 
 import developer_runs
+import voice_match
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,7 +29,7 @@ class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
 
     def do_GET(self):
         if urlsplit(self.path).path == "/api/recording/status":
-            return self.send_json(200, dict(recording_status(), agent=True))
+            return self.send_json(200, dict(recording_status(), agent=True, voice_match=bool(voice_match.library())))
         super().do_GET()
 
     def do_POST(self):
@@ -37,22 +38,29 @@ class LocalHandler(SimpleHTTPRequestHandler, EvaluateHandler):
             return developer_runs.handle(self)
         if path == "/api/evaluate":
             return EvaluateHandler.do_POST(self)
-        if path not in ("/api/transcribe", "/api/notes", "/api/agent", "/api/note-edit"):
+        if path not in ("/api/transcribe", "/api/voice-sample", "/api/notes", "/api/agent", "/api/note-edit"):
             return self.send_json(404, {"error": "Unknown endpoint."})
-        audio = path == "/api/transcribe"
+        audio = path in ("/api/transcribe", "/api/voice-sample")
         if self.headers.get_content_type() != ("audio/wav" if audio else "application/json"):
             return self.send_json(415, {"error": "Unsupported request format."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= (MAX_AUDIO_BYTES if audio else MAX_JSON_BYTES):
                 return self.send_json(413, {"error": "The recording or transcript is too large."})
+            if path == "/api/voice-sample" and length > 490000:
+                return self.send_json(413, {"error": "Voice samples must be at most 15 seconds."})
             payload = self.rfile.read(length)
+            if path == "/api/voice-sample":
+                return self.send_json(200, {"profile": voice_match.enroll(payload)})
             if audio:
                 query = parse_qs(urlsplit(self.path).query)
                 result = transcribe_checked(payload, verify=query.get("verify", ["1"]) == ["1"], model=query.get("model", ["default"])[0],
                                  language=query.get("language", ["auto"])[0],
                                  speakers=query.get("speakers") == ["1"],
                                  preview=query.get("preview") == ["1"])
+                profile = self.headers.get("X-Wingman-Voice")
+                if profile and query.get("speakers") == ["1"] and query.get("preview") != ["1"]:
+                    voice_match.annotate(result, payload, profile)
             elif path == "/api/agent":
                 result = run_agent(json.loads(payload))
             elif path == "/api/note-edit":

@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from serve_web import LocalServer, LocalHandler, EvaluateHandler
 
 ORIGIN = "https://accessory-five.vercel.app"
-ROUTES = {"/api/agent": "POST", "/api/recording/status": "GET", "/api/transcribe": "POST", "/api/notes": "POST", "/api/note-edit": "POST"}
+ROUTES = {"/api/voice-sample": "POST", "/api/agent": "POST", "/api/recording/status": "GET", "/api/transcribe": "POST", "/api/notes": "POST", "/api/note-edit": "POST"}
 CACHE = Path.home() / ".cache/wingman/tunnel"
 
 
@@ -37,7 +37,7 @@ class Gateway(BaseHTTPRequestHandler):
         if self.command == "OPTIONS":
             self.send_response(204)
             self.send_header("Access-Control-Allow-Methods", method)
-            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Wingman-Voice")
             return self.end_headers()
         if self.command != method:
             return self.send_json(405, {"error": "Wrong method."})
