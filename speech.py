@@ -235,6 +235,13 @@ def identify(turns, start, end):
 def speaker_evidence(line, turns, pcm):
     """Ignore quiet outer padding, never infer a speaker from neighbouring text."""
     start, end = line["start_ms"], line["end_ms"]
+    # Ignore genuinely silent padding in the ASR window, keeping 100 ms
+    # of context. Never bridge a gap between two turns.
+    while start+200 < end and start < line["start_ms"]+2000 and max(map(abs, pcm[start*16:(start+100)*16]), default=0) < 66:
+        start += 100
+    while end-200 > start and end > line["end_ms"]-2000 and max(map(abs, pcm[(end-100)*16:end*16]), default=0) < 66:
+        end -= 100
+    start, end = max(line["start_ms"], start-100), min(line["end_ms"], end+100)
     spans = sorted((max(a, start), min(b, end), label) for a, b, label in turns
                    if max(a, start) < min(b, end))
     line["speaker"] = identify(turns, start, end)
@@ -456,10 +463,15 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
     selected = [g for g in groups if 0 < g[1] - g[0] <= MAX_CLIP_MS][:MAX_CLIPS]
     contextual = (language == "auto" and not speakers and (len(lines) > 1 or duration >= 6000) and duration <= MAX_CLIP_MS
                   and bool({"base", "small"} & models().keys()))
-    if contextual:
+    import meeting_audio
+    meeting = (speakers and language in ("auto", "en") and "small" in models()
+               and meeting_audio.eligible(lines, duration))
+    if contextual or meeting:
         selected = [(0, duration, list(range(len(lines))), 2)]
         groups = selected
     check_language = "auto" if language == "mixed" else language
+    if meeting:
+        check_language = "en"
     completed = {}
     if len(selected) > 1:
         try:
@@ -554,6 +566,23 @@ def transcribe_checked(audio, *, model, language, speakers, preview, verify=Fals
                                 report["notices"].append("Voice separation failed. Check overlapping speech.")
                 except (RuntimeError, ValueError, OSError, wave.Error, subprocess.SubprocessError):
                     report["notices"].append("Additional local reading unavailable.")
+        if meeting and time.monotonic() < deadline:
+            try:
+                small = analyze(audio, model="small", language="en", retry=False, deadline=deadline)["segments"]
+                continuous = ""
+                if any(re.search(r"\bwill[,]? (?:ah|uh|\w+[.]?$)", l["text"], re.I) for l in lines):
+                    with TemporaryDirectory(prefix="wingman-meeting-") as folder:
+                        path = Path(folder) / "clip.wav"
+                        path.write_bytes(audio)
+                        raw = _decode_qwen(path, ASR_MODELS[model], "en", continuous=True, deadline=deadline)
+                        continuous = " ".join(part["text"] for part in json.loads(raw))
+                proposed = meeting_audio.repair(lines, readings, small, continuous)
+                if proposed:
+                    report["primary_segments"] = lines
+                    report["segments"] = proposed
+                    report["notices"].append("Longer readings suggest edits. Verify highlighted names, tasks and dates.")
+            except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                report["notices"].append("Longer meeting check unavailable. Review the original lines.")
         report["verification"] = dict(segments=readings, model="turbo", duration_ms=duration,
                                       notices=[], checked_ids=[lines[i].get("id", i+1) for i in sorted(covered)])
     report["notices"].append(
