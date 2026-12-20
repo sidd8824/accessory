@@ -199,3 +199,20 @@ test("undated items need a date, expired and sample schedules stay hidden", () =
   assert.match(render(), /Review slides/);
   assert.match(click("review-note").fields, /name="due"[^>]+value=""/);
 });
+test("a reviewed task keeps its requested lead and stale forms cannot arm it", () => {
+  const { notes, render, click, data } = setup();
+  const item = notes[0].items[0];
+  Object.assign(item, {kind:"Action items", detail:"Speaker 1 · Friday at 4:00 PM", leadMinutes:180});
+  notes[0].draft = true;
+  assert.doesNotMatch(render(), /Review slides/);
+  notes[0].draft = false;
+  assert.match(render(), /Review slides/);
+  const form = click("review-note");
+  assert.match(form.fields, /2026-01-02T16:00/);
+  assert.match(form.fields, /value="180" selected/);
+  item.detail += " or Monday at 2 pm";
+  form.save({title:item.text, due:"2026-01-02T16:00", lead:"180", priority:"Normal"});
+  assert.equal(data.reminders.length, 2);
+  render();
+  assert.match(click("review-note").fields, /datetime-local" required value=""/);
+});

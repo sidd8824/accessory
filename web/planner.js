@@ -245,16 +245,24 @@ window.Planner = (() => {
       return r.id;
     }
   }
-  function create(title = "", r = null, noteId = null, onSave = null, offer = null) {
+  function noteTiming(item, created) {
+    const dates = [item.detail, item.text].join(" · ").replace(/, +/g, " ").match(
+      /\b(today|tomorrow|(?:sun|mon|tues|wednes|thurs|fri|satur)day|\d{4}-\d\d-\d\d)\s+(?:(?:at|by) )?\d{1,2}(?::\d\d)?\s*(?:am|pm)?\b/gi);
+    const due = dates?.length === 1 ? clockTime(dates[0], created) : null;
+    const lead = item.leadMinutes;
+    if (!due || !Number.isInteger(lead) || lead <= 0 || lead > 1440) return {due};
+    return {due, lead, alert:due - lead * minute};
+  }
+  function create(title = "", r = null, noteId = null, onSave = null, offer = null, timing = null) {
     if (prefs().private) return toast("Exit private mode to change reminders.");
-    const dueTime = r?.due ?? (offer?.due || Date.now() + 1440 * minute);
-    const lead = r?.lead ?? (dueTime - defaultLead() * minute > Date.now() ? defaultLead() : 0);
+    const dueTime = r?.due ?? (timing?.due || offer?.due || Date.now() + 1440 * minute);
+    const lead = r?.lead ?? timing?.lead ?? offer?.lead ?? (dueTime - defaultLead() * minute > Date.now() ? defaultLead() : 0);
     const previousLead = r ? saved().find((item) => item.id === r.id)?.lead : lead;
     const options = [...new Set([0, 15, 60, 180, 1440, lead])];
     WM.form(
       r ? "Edit reminder" : "New reminder",
       `<label>Task<input name="title" required maxlength="200" placeholder="Send the prototype brief" value="${esc(r?.title ?? title)}"></label>
- <label>Deadline<input name="due" type="datetime-local" required value="${offer && !offer.due ? "" : localTime(dueTime)}"></label>
+ <label>Deadline<input name="due" type="datetime-local" required value="${(offer && !offer.due) || (timing && !timing.due) ? "" : localTime(dueTime)}"></label>
  <label>Remind me<select name="lead">${options.map((n) => `<option value="${n}" ${n === lead ? "selected" : ""}>${{ 0: "At deadline", 15: "15 minutes before", 60: "1 hour before", 180: "3 hours before", 1440: "1 day before" }[n] || n + " min before"}</option>`).join("")}</select></label>
  <label>Priority<select name="priority"><option>Normal</option><option ${r?.priority === "Important" ? "selected" : ""}>Important</option></select></label>
  <p class="subtle" id="plan-info">Alerts appear while Wingman is open. Choose a time in your local time zone.</p>`,
@@ -338,7 +346,7 @@ window.Planner = (() => {
     const ignored = get("dismissedSchedule", []);
     const seen = new Set(rows.map((r) => r.title.trim().toLowerCase()));
     for (const note of WM.notes()) {
-      if (note.engine === "Sample" || note.sample) continue;
+      if (note.engine === "Sample" || note.sample || note.draft) continue;
       for (const item of note.items || []) {
         const title = item.text?.trim();
         if (
@@ -355,15 +363,10 @@ window.Planner = (() => {
         for (let i = 0; i < source.length; i++) hash = (Math.imul(31, hash) + source.charCodeAt(i)) | 0;
         const key = note.id + ":" + hash;
         if (ignored.includes(key) || rows.some((r) => r.offerKey === key)) continue;
-        const when = [item.detail, title]
-          .join(" · ")
-          .match(
-            /\b(today|tomorrow|(?:sun|mon|tues|wednes|thurs|fri|satur)day|\d{4}-\d\d-\d\d)\s+(?:(?:at|by) )?\d{1,2}(?::\d\d)?\s*(?:am|pm)?\b/i,
-          );
-        const due = when && clockTime(when[0], note.created);
+        const { due, lead } = noteTiming(item, note.created);
         if (due && due <= Date.now()) continue;
         seen.add(title.toLowerCase());
-        offers.push({ key, source, title, noteId: note.id, label: note.title, detail: item.detail, due });
+        offers.push({ key, source, title, noteId: note.id, label: note.title, detail: item.detail, due, lead });
         if (offers.length === 3) return offers;
       }
     }
@@ -543,5 +546,5 @@ window.Planner = (() => {
     if (location.hash === "#reminders") renderList();
   }
   setInterval(tick, 5000);
-  return { show, focus, create, sample, remind, mute };
+  return { show, focus, create, sample, remind, mute, noteTiming };
 })();

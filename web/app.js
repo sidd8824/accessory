@@ -349,7 +349,7 @@ function organizeRecording(items) {
   }
   for (const task of tasks) {
     const owner = task.detail?.split(" · ")[0];
-    if (task.uncertain && owner && /^[A-Z][a-z'-]+$/.test(owner) && people.size && !people.has(owner))
+    if (task.uncertain && !task.reason?.startsWith("Check owner spelling") && owner && /^[A-Z][a-z'-]+$/.test(owner) && people.size && !people.has(owner))
       task.reason = [task.reason, "Check whether " + owner + " and " + [...people].join(", ") + " are different people."].filter(Boolean).join(" ");
   }
   // Some models copy the full commitment into both sections. Require
@@ -1158,6 +1158,13 @@ function renderSaved(expand) {
         if (headerRow.children.length) body.append(headerRow);
         body.append(make("p", item.text));
         if (item.detail) body.append(make("small", item.detail, kind === "Questions" ? "qa-answer" : ""));
+        if (item.leadMinutes) {
+          const timing = Planner.noteTiming(item, entry.created);
+          body.append(make("small", timing.alert
+            ? "Requested reminder · " + new Date(timing.alert).toLocaleString(undefined,
+                {weekday:"long", hour:"numeric", minute:"2-digit"}) + " · confirm separately in Reminders"
+            : "Check reminder deadline"));
+        }
         if (item.source) body.append(make("small", item.source));
         if (item.uncertain) {
           body.append(make("small", "Review needed · " + (item.reason || "Check the original wording.")));
@@ -1175,8 +1182,8 @@ function renderSaved(expand) {
           if (pair?.length === 2 && pair.some(i => i.kind === "Schedule"))
             uiButton(body, "scan-eye", "Review both", () => reviewPair(entry, pair));
           else uiButton(body, "scan-eye", "Review item", () => editNote(entry, item));
-        } else if (["Action items", "Schedule"].includes(kind))
-          uiButton(body, "bell-plus", "Remind me", () => Planner.create(item.text, undefined, entry.id));
+        } else if (!entry.draft && ["Action items", "Schedule"].includes(kind))
+          uiButton(body, "bell-plus", "Remind me", () => Planner.create(item.text, undefined, entry.id, null, null, Planner.noteTiming(item, entry.created)));
         if (kind === "Questions") uiButton(body, "sparkles", "Ask Wingman", () => Assistant.ask(item.text));
         if (!item.uncertain && kind === "Commands")
           uiButton(body, "arrow-up-right", "Review command", () => Assistant.prepare(item.text));
@@ -1332,6 +1339,7 @@ function structured(result, segments) {
         kind,
         title: item.title,
         ...(item.status ? { status: item.status } : {}),
+        ...(Number.isInteger(item.lead_minutes) ? {leadMinutes:item.lead_minutes} : {}),
         ...(isFin ? { financial: true } : {}),
         ...(item.reassigned_from ? { reassigned_from: item.reassigned_from, reassigned_to: item.reassigned_to } : {}),
         ...(item.uncertain ? { uncertain: true, reason: item.reason } : {}),
