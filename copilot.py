@@ -1,6 +1,7 @@
 """Extract short, grounded recall cues and deliver them to the ear."""
 
 import re
+from recall_language import normalize, UNSURE
 import subprocess
 from dataclasses import dataclass
 from decimal import Decimal
@@ -89,6 +90,8 @@ def _numeric_fact(kind: str, text: str, *, answer: bool = False, topic: str = ""
         for match in AMOUNT.finditer(text):
             prefix = _clause_prefix(text, match.start())
             suffix = text[match.end():]
+            if re.match(r"\s*(?:लाख|करोड़|करोड|(?:lakh|crore|million|billion)s?\b)", suffix, re.I):
+                continue
             if re.match(r"\s*(?:days?|months?|weeks?|years?|hours?|mins?|ms|people|users)\b", suffix, re.IGNORECASE):
                 continue
             currency, number, scale, trailing_currency = match.groups()
@@ -211,6 +214,9 @@ def recall_facts(question: str, staged_memory: Optional[Dict[str, Any]]) -> list
     topic = staged_memory.get("topic") or ""
     summary = staged_memory.get("summary") or ""
     full_text = staged_memory.get("full_text") or ""
+    if UNSURE.search(summary) or UNSURE.search(full_text):
+        return []
+    question, topic, summary, full_text = map(normalize, (question, topic, summary, full_text))
     kinds = _asked_kinds(question, topic, summary)
     event = re.search(EVENT, question, re.IGNORECASE)
     for text in dict.fromkeys((summary, full_text)):
@@ -242,6 +248,7 @@ def recall_facts(question: str, staged_memory: Optional[Dict[str, Any]]) -> list
 
 
 def _reply_values(kind: str, speech: str) -> set:
+    speech = normalize(speech)
     if kind != "choice":
         return {fact.value for fact in _numeric_fact(kind, speech, answer=True)}
     choices = _decision_fact(speech)

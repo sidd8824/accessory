@@ -7,6 +7,7 @@ Designed with the exact input/output contract we will later swap to a fine-tuned
 import re
 from typing import Dict, Any, Optional
 
+from recall_language import normalize, UNSURE
 from copilot import compare_recall_reply, recall_facts
 
 SMALL_TALK_PATTERNS = [
@@ -87,7 +88,7 @@ class InterventionGate:
         if not speech:
             return {"action": "WHISPER", "reason": "User hesitated silently", "prefix": ""}
 
-        if re.search(
+        if UNSURE.search(speech) or re.search(
             r"\b(?:either|or|let me think|forgot|don['’]?t remember|what was)\b",
             speech, re.IGNORECASE,
         ) or speech.endswith("?"):
@@ -95,7 +96,7 @@ class InterventionGate:
 
         compound = bool(re.search(
             r"\b(?:price|budget|cost|amount)\b.*\b(?:and|plus)\b.*\bdiscount\b"
-            r"|\b(?:when|deadline|due|day|date)\b", question, re.IGNORECASE
+            r"|\b(?:when|deadline|due|day|date)\b", normalize(question), re.IGNORECASE
         ))
         comparison = compare_recall_reply(speech, facts, require_all=compound)
         if comparison == "different":

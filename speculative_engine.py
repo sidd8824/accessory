@@ -9,6 +9,7 @@ import re
 import time
 from typing import List, Dict, Any, Optional
 from memory import MemoryEngine
+from recall_language import search_terms, tokens
 
 TEMPORAL_PATTERNS = {
     r"\blast week\b": 8,
@@ -46,11 +47,10 @@ GENERAL_TERMS = {
     "amount", "budget", "cost", "costs", "database", "date", "day", "deadline",
     "decision", "discount", "due", "price", "pricing", "rate", "time", "total",
 }
-WORD = re.compile(r"[^\W\d_][^\W_]*")
 
 
 def words(text: str) -> set[str]:
-    return set(WORD.findall(text.lower()))
+    return {w for w in tokens(text) if w[0].isalpha()}
 
 
 class SpeculativeEngine:
@@ -123,7 +123,7 @@ class SpeculativeEngine:
             dates = (this_month - day).replace(day=1), this_month
         elif marker:
             days = next(days for pattern, days in TEMPORAL_PATTERNS.items() if re.fullmatch(pattern, marker))
-        matches = self.memory.speculative_query(sorted(terms), days, date_range=dates) if terms else []
+        matches = self.memory.speculative_query(search_terms(terms), days, date_range=dates) if terms else []
         specific_terms = terms - GENERAL_TERMS
         ranked = []
         for note in matches:

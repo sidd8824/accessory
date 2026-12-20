@@ -90,6 +90,11 @@ class AgentTests(unittest.TestCase):
         for payload in [None, {}, {"query": []}, {"query": "notes", "now": "now"}]:
             self.assertEqual(answer(payload)["state"], "clarify")
 
+    def test_hindi_lookup(self):
+        self.assertEqual(ask("सर्वर का बजट कितना था")["sources"], ["s"])
+        self.assertEqual(ask("What was the server budget?", [
+            source("b", "सर्वर बजट", "बजट ₹45,000 है।")])["sources"], ["b"])
+
     def test_draft_and_external_requests(self):
         result = ask("Draft a follow-up email about that", context=["a"])
         self.assertEqual(result["state"], "draft")

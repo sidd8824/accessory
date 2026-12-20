@@ -5,7 +5,7 @@
   "outputDirectory": "web",
   "functions": {
     "api/evaluate.py": {
-      "includeFiles": "{wingman.py,memory.py,speculative_engine.py,gating.py,copilot.py,assistant_tools.py,web/demo-notes.json}",
+      "includeFiles": "{wingman.py,memory.py,recall_language.py,speculative_engine.py,gating.py,copilot.py,assistant_tools.py,web/demo-notes.json}",
       "maxDuration": 15
     }
   }

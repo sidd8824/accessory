@@ -1,5 +1,6 @@
 """Stateless note assistant. Dates use the host's local calendar, like the recorder."""
 
+from recall_language import tokens, UNSURE
 from agent_compare import comparison_subject, compare
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -115,7 +116,7 @@ _UNCERTAIN = re.compile(r"\b(?:maybe|unconfirmed|uncertain|disputed|unverified|s
 
 
 def _terms(text):
-    words = re.findall(r"[^\W_]+", text.casefold())
+    words = tokens(text)
     return {_ALIASES.get(w, w) for w in words if w not in _IGNORE}
 
 
@@ -139,7 +140,7 @@ def _current(rows):
             continue
         if _REVISION.match(row.text) or row.kind == "correction":
             revised.setdefault(subject, row.created)
-        if row.kind == "email" or not (row.text.endswith("?") or _UNCERTAIN.search(row.text)):
+        if row.kind == "email" or not (row.text.endswith("?") or _UNCERTAIN.search(row.text) or UNSURE.search(row.text)):
             yield row
 
 

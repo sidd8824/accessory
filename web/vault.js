@@ -73,8 +73,21 @@
       "which who will with would you your wingman much s"
     ).split(" "),
   );
+  const labels = new Map(Object.entries({
+    स्टूडियो: "studio", स्टुडियो: "studio", सर्वर: "server", प्रोटोटाइप: "prototype",
+    बजट: "budget", कीमत: "price", लागत: "cost", छूट: "discount", डिस्काउंट: "discount",
+    डेडलाइन: "deadline", तारीख: "date", समय: "time", डेटाबेस: "database",
+  }));
+  for (const w of ("का की के था थी थे है हैं कितना कितनी कितने क्या कब हुआ हुई तय फाइनल और " +
+    "बताओ बताना याद में पर हमें हमारा हमने लिए मुझे ka ki ke tha thi hai hain kitna kitni kitne kya kab hua hui tay final batao batana yaad").split(" "))
+    ignored.add(w);
+  const hindiRequest = /(?:^|\s)(?:कितना|कितनी|कितने|क्या|कब|बताओ|kitna|kitni|kitne|kya|kab|batao)(?=$|[\s?।])/i;
+  const hindiUnsure = /शायद|नहीं|नही|अनिश्चित|अपुष्ट/;
+  const numbers = (s) => s.normalize("NFC").replace(/[०-९]/g, (n) => String(n.charCodeAt(0) - 0x966))
+    .replace(/प्रतिशत/g, "percent")
+    .replace(/(\d)\s*(?:हज़?ार|haza{1,2}r)(?=$|[\s.,।?!])/gi, "$1k");
   function words(text) {
-    return [...new Set((normalize(text).match(/[\p{L}\p{M}\d]+/gu) || []).filter((w) => !ignored.has(w)))];
+    return [...new Set((normalize(text).match(/[\p{L}\p{M}\d]+/gu) || []).map((w) => labels.get(w) || w).filter((w) => !ignored.has(w)))];
   }
   function personalRows(records, notes) {
     const rows = [];
@@ -705,7 +718,7 @@
     tentative = best;
   }
   const amount = (text) => {
-    const n = text
+    const n = numbers(text)
       .replace(/,/g, "")
       .replace(/\d+(?:\.\d+)?\s*(?:%|percent)/gi, "")
       .match(/\b(\d+(?:\.\d+)?)\s*(k)?\b/i);
@@ -758,7 +771,7 @@
       !rows.length ||
       rows.some(
         (r) =>
-          r.blocked ||
+          r.blocked || hindiUnsure.test(r.text) ||
           /\b(?:maybe|unconfirmed|tentative|either|undecided|uncertain|possibly|not|cancelled|needs review)\b/i.test(
             r.text,
           ),
@@ -769,10 +782,12 @@
     if (new Set(rows.map((r) => valueKey(r.text))).size !== 1) return;
     const row = rows[0];
     const text = (row.excerpt || row.text).trim();
-    const money = question.match(/\b(?:budget|price|cost|fee|amount)\b/i)?.[0];
+    const money = words(question).find((w) => ["budget", "price", "cost", "fee", "amount"].includes(w));
     let cue = shortCue(row);
     if (money) {
-      const values = text
+      if (hindiUnsure.test(reply) || /लाख|करोड़/.test(text + " " + reply)) return;
+      reply = numbers(reply);
+      const values = numbers(text)
         .replace(/\d+(?:\.\d+)?\s*(?:%|percent)/gi, "")
         .match(/[₹$£€]?\d[\d,]*(?:\.\d+)?k?\b/gi);
       if (values?.length !== 1 || /\b(?:million|billion|lakh|crore|thousand)\b/i.test(text + " " + reply))
@@ -782,7 +797,7 @@
       )?.[0];
       if (/\b(?:per|each)\b|\//i.test(text) && !period) return;
       if (reply && /[₹$£€]/.test(reply) && reply.match(/[₹$£€]/)[0] !== values[0][0]) return;
-      if (/\b(?:quote|quoted|estimate|offer)\b/i.test(text) && /budget/i.test(question)) return;
+      if (/\b(?:quote|quoted|estimate|offer)\b/i.test(text) && money === "budget") return;
       cue = money + " " + values[0].replace(/,$/, "") + (period ? " " + period : "");
     }
     if (cue.endsWith("…")) return;
@@ -844,7 +859,7 @@
       .split(/[.!]\s+/)
       .pop()
       .trim();
-    const request = /^(?:what|when|how|which|who|where|remind|tell)\b/i.test(question);
+    const request = hindiRequest.test(question) || /^(?:what|when|how|which|who|where|remind|tell)\b/i.test(question);
     const query = request ? question : previous?.question;
     const reply = request ? (parts.length > 1 ? parts.at(-1) : "") : input;
     const cache = staged;
@@ -873,7 +888,7 @@
     if (personal() && wm().prefs().private) return { reason: "Private mode pauses personal recall." };
     if (scenario === "general" && !wm().prefs().liveQA)
       return { reason: "General Q&A is off. Enable it to try the offline example." };
-    if (!/\?$|^(what|when|how|which|who|where|remind|do|can|could|tell)\b/i.test(query))
+    if (!hindiRequest.test(query) && !/\?$|^(what|when|how|which|who|where|remind|do|can|could|tell)\b/i.test(query))
       return { reason: "No clear request for help." };
     const hits = ranked(query, pool(), true);
     if (!hits.length) return { reason: "No source matches the full question." };
@@ -882,7 +897,7 @@
     if (top.some((r) => r.blocked)) return { reason: "A memory needs review. Check its sources in Memory." };
     if (new Set(top.map((r) => valueKey(r.text))).size > 1)
       return { reason: "Conflicting matches. Repeated copies can’t break a tie." };
-    if (/\b(maybe|unconfirmed|tentative|either|undecided)\b/i.test(row.text))
+    if (hindiUnsure.test(row.text) || /\b(maybe|unconfirmed|tentative|either|undecided)\b/i.test(row.text))
       return { reason: "The source is uncertain." };
     const answer = normalize(reply);
     const hesitation = /\b(um+|uh+|not sure|maybe|can’t recall|i think|forgot|don't know|don’t know)\b/.test(

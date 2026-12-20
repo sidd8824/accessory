@@ -28,6 +28,29 @@ class RecallTests(unittest.TestCase):
         self.feed(question)
         return self.stream.get_staged_memory()
 
+    def test_bilingual_recall_and_spoken_amounts(self):
+        self.memory.add_note("Studio budget", "Studio budget is ₹90,000 with 5% off.", "", [])
+        for q in ("स्टूडियो का बजट कितना था", "बजट कितना था?", "Studio ka budget kitna final hua tha"):
+            note = self.note_for(q)
+            self.assertEqual(self.gate.decide(q, note)["decision"], "SPEAK")
+            self.assertIn("₹90,000", generate_micro_nudge(q, note))
+            for reply in ("90 hazaar", "९० हज़ार रुपये", "९००००"):
+                self.assertEqual(self.gate.evaluate_user_response(reply, note, q)["action"], "SILENCE")
+            self.assertEqual(self.gate.evaluate_user_response("६० हजार", note, q)["action"], "CORRECT")
+        self.assertIsNone(self.note_for("अस्पताल का बजट कितना था"))
+        self.memory.add_note("स्टूडियो बजट", "स्टूडियो बजट ₹60,000 है।", "", [])
+        self.assertIsNone(self.note_for("स्टूडियो का बजट कितना था"))
+        self.assertTrue(self.stream.conflicting_matches)
+
+    def test_hindi_note_preserves_original(self):
+        summary = "स्टूडियो बजट ₹९०,००० है।"
+        self.memory.add_note("स्टूडियो बजट", summary, "", [])
+        for q in ("What was the studio budget?", "स्टूडियो का बजट कितना था"):
+            note = self.note_for(q)
+            self.assertEqual(note["summary"], summary)
+            self.assertIn("₹90,000", generate_micro_nudge(q, note))
+            self.assertFalse(generate_micro_nudge(q, dict(note, summary="बजट ₹९०,००० नहीं है।")))
+
     def test_default_vault_path_is_compatible(self):
         self.assertEqual(DB_PATH, "wingman_memory.db")
         self.assertEqual(MemoryEngine.__init__.__defaults__, (DB_PATH,))
