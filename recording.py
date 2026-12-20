@@ -333,6 +333,9 @@ def _checked_notes(raw, schema, segments, indexed):
                 and all(fix[key].strip() for key in ("original", "suggestion", "reason"))
                 and fix["original"] in indexed[line_id]["text"]
                 and fix["original"].strip() != fix["suggestion"].strip()):
+            # Never propose replacing an entire utterance with just a number or a name.
+            if len(_words(fix["original"])) > max(5, 2 * len(_words(fix["suggestion"]))):
+                continue
             fixes.append(dict(fix, uncertain=True))
     preserve_deadlines(notes, segments)
     stale = _superseded(segments)
@@ -367,6 +370,44 @@ def _checked_notes(raw, schema, segments, indexed):
     return notes
 
 
+# A pause can put a full stop between the number and its multiplier.
+# Extract only a complete decision and leave the surrounding clauses for the normal pipeline.
+_BUDGET_START = re.compile(
+    r"(?:^|(?<=[.!?])\s+)(we (?:decided|agreed) to (?:increase|reduce|set|raise|lower) "
+    r"(?:the |our )?budget to) ([a-z -]{1,36}|\d{1,3})[.]?\s*$", re.I)
+_BUDGET_END = re.compile(r"^\s*(thousand|lakh|million) rupees?\s*(?:[.!](?=\s|$)|$)", re.I)
+
+
+def split_decisions(lines):
+    from speech_facts import number, SCALES
+
+    if any(conversation.CONFLICT.search(l["text"]) for l in lines):
+        return [], lines
+    residual = [dict(line) for line in lines]
+    decisions = []
+    for left, right in zip(residual, residual[1:]):
+        head, tail = _BUDGET_START.search(left["text"]), _BUDGET_END.match(right["text"])
+        if not head or not tail or right["id"] != left["id"] + 1:
+            continue
+        if left.get("speaker") and right.get("speaker") and left["speaker"] != right["speaker"] and all(
+                l["speaker"].startswith("Speaker ") for l in (left, right)):
+            continue
+        end, start = left.get("end_ms"), right.get("start_ms")
+        if not isinstance(end, int) or not isinstance(start, int) or not -250 <= start - end <= 1500:
+            continue
+        raw = head[2].strip().lower()
+        count = int(raw) if raw.isdigit() else number(raw.replace("-", " ").split())
+        if not count or count >= 1000:
+            continue
+        value = count * SCALES[tail[1].lower()]
+        decisions.append(dict(title="Budget decision", text=f"{head[1]} ₹{value:,}.",
+                              line_ids=[left["id"], right["id"]], financial=True, uncertain=True,
+                              reason=f"Check the amount heard across a pause ({raw} {tail[1].lower()} rupees)."))
+        left["text"] = left["text"][:head.start()].strip()
+        right["text"] = right["text"][tail.end():].strip()
+    return decisions, [l for l in residual if l["text"]]
+
+
 def reviewed_notes(data):
     lines, _ = _validate(data)
     questions = data.get("questions") is True
@@ -376,7 +417,12 @@ def reviewed_notes(data):
         if fin:
             result = dict(fin, engine="Speech rules")
     if not result:
-        found, remaining = conversation.extract(lines, questions)
+        decisions, residual = split_decisions(lines)
+        tasks, residual = conversation.paired_commitments(residual)
+        found, remaining = conversation.extract(residual, questions) if residual else (
+            {key: [] for key in conversation.GROUPS if questions or key != "questions"}, [])
+        found["notes"].extend(decisions)
+        found["actions"].extend(tasks)
         if not remaining:
             result = dict(found, engine="Speech rules")
         else:

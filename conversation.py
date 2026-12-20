@@ -139,6 +139,43 @@ def _simple(phrase, line, question, question_line=None):
     return None
 
 
+def paired_commitments(lines):
+    """Keep an explicit first-person deadline separate from a following named task."""
+    if any(CONFLICT.search(l["text"]) for l in lines):
+        return [], lines
+    assignment = re.compile(
+        rf"(?:I['’]ll[.,]?\s+)?I (?:will|shall)[.,]?\s+(?:(?:uh|um)[.,]?\s+)?"
+        rf"((?:finish|prepare|complete|review|submit) [\w -]{{2,72}}?) by ({DAY}),? and "
+        r"(the )?([A-Z][a-zA-Z'-]+) will ((?:handle|prepare|finish|review|complete) [\w -]{2,72})[.]?", re.I)
+    result, remaining = [], []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        text = line["text"].strip()
+        ids = [line["id"]]
+        if i + 1 < len(lines) and re.search(r"\bthe[.]?$", text, re.I):
+            nxt = lines[i+1]
+            start, end = nxt.get("start_ms"), line.get("end_ms")
+            if (nxt["id"] == line["id"] + 1 and isinstance(start, int) and isinstance(end, int)
+                    and -250 <= start-end <= 1500 and line.get("speaker") == nxt.get("speaker")
+                    and line.get("speaker") not in ("Mixed / unclear", "Unclear")):
+                text = text.rstrip(".") + " " + nxt["text"].strip()
+                ids.append(nxt["id"])
+        hit = assignment.fullmatch(text)
+        if (not hit or hit[4].casefold() in INVALID_OWNER or not hit[4][0].isupper()
+                or any(re.search(r"\b(?:or|and|but|unless|by|will|instead|except)\b|\bthe$", w, re.I)
+                       for w in (hit[1], hit[5]))):
+            remaining.append(line)
+            i += 1
+            continue
+        result.append(dict(text=hit[1], deadline=hit[2], owner="I (speaker)", line_ids=ids[:1],
+                           uncertain=True, reason="Confirm who said this and check the deadline."))
+        result.append(dict(text=hit[5], deadline=None, owner=hit[4], line_ids=ids,
+                           uncertain=True, reason=f"Check the task owner heard as {hit[4]}."))
+        i += len(ids)
+    return result, remaining
+
+
 def extract(lines, questions):
     """Return verified templates and residual segments. No splitting across corrections."""
     found = {k: [] for k in GROUPS if questions or k != "questions"}

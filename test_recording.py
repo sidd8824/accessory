@@ -214,3 +214,34 @@ class RecordingTests(unittest.TestCase):
             lines = [{"id": 1, "text": "Review the draft.", "warnings": [warning]}]
             note = dict(title="Draft", text=lines[0]["text"], line_ids=[1])
             self.assertTrue(self.extract(lines, notes=[note])["notes"][0]["uncertain"])
+
+
+class FragmentTests(unittest.TestCase):
+    def test_join_budget_but_preserve_tasks_and_original_ids(self):
+        from recording import split_decisions
+        from conversation import paired_commitments
+        lines = [
+            dict(id=1, text="Yesterday we met. We decided to raise the budget to sixty.", end_ms=7000),
+            dict(id=2, text="Thousand rupees. I'll. I will. Uh, finish the API by Friday, and the Ravi will handle the.",
+                 start_ms=7100, end_ms=13500),
+            dict(id=3, text="New design.", start_ms=13600)]
+        decisions, rest = split_decisions(lines)
+        self.assertEqual(decisions[0]["line_ids"], [1, 2])
+        self.assertTrue(decisions[0]["uncertain"])
+        self.assertIn("₹60,000", decisions[0]["text"])
+        actions, rest = paired_commitments(rest)
+        self.assertEqual([a["deadline"] for a in actions], ["Friday", None])
+        self.assertEqual(actions[1]["line_ids"], [2, 3])
+        self.assertTrue(actions[1]["uncertain"])
+        self.assertEqual(rest[0]["text"], "Yesterday we met.")
+        self.assertTrue(lines[1]["text"].startswith("Thousand"))
+
+    def test_do_not_join_changes_of_speaker_or_context(self):
+        from recording import split_decisions
+        from conversation import paired_commitments
+        left = dict(id=1, text="We decided to increase the budget to ninety.", end_ms=4000, speaker="Speaker 1")
+        right = dict(id=2, text="Thousand rupees.", start_ms=4050)
+        for edit in (dict(start_ms=7500), dict(speaker="Speaker 2"), dict(id=3),
+                     dict(text="Thousand rupees. Actually ignore that.")):
+            self.assertFalse(split_decisions([left, dict(right, **edit)])[0])
+        self.assertFalse(paired_commitments([dict(left, text="I will finish the tests by Friday and Mira will not finish testing.")])[0])
