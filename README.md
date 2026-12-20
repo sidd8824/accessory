@@ -27,7 +27,7 @@ The prototype lets you explore this workflow with sample data. It cannot send a 
 | Memory | Local keyword retrieval, sources and date filters in Python. The browser demonstrates linked facts, revisions and conflict review. | One per-user vault with dated fact history, semantic search and synchronized corrections. |
 | Assistant and activity | Scoped source retrieval, follow-ups, plain-text email import, draft download, Wikipedia lookup, simulated approvals and searchable activity. | Real account connections, verified actions, recovery after interruptions and device-backed approval. |
 | Reminders | In-page alerts, snoozing, timed focus, named rules and reviewable suggestions from notes and repeated choices. Missed deadlines can lead to a draft. | Reliable background delivery and coordination across devices. |
-| Voice and accessory | Spoken output, optional browser dictation and simulated owner verification and pairing. | Enrolled-speaker recognition, native phone controls and wearable hardware. |
+| Voice and accessory | Spoken output, browser dictation and optional in-tab voice matching for transcript review. | Validated speaker recognition, device authentication, native phone controls and wearable hardware. |
 
 ## Planned workflow
 

@@ -251,7 +251,82 @@ window.SpeechPilot = (() => {
       localStorage.setItem(key, JSON.stringify(saved));
     } catch { /* Storage can be blocked. */ }
   }
+  // The reference stays in this page's memory. Never put it in saved settings or diagnostics.
+  let voiceProfile = "", capture;
+  function voiceStatus(message) {
+    by("voice-status").textContent = message;
+    by("voice-sample").textContent = capture ? "Cancel sample" : voiceProfile ? "Forget my voice" : "Record 12 seconds";
+  }
+  function releaseVoice(job) {
+    clearTimeout(job.timer);
+    job.stream?.getTracks().forEach(track => track.stop());
+    if (job.context && job.context.state !== "closed") job.context.close().catch(() => {});
+  }
+  function forgetVoice() {
+    if (capture) releaseVoice(capture);
+    capture = null;
+    voiceProfile = "";
+    voiceStatus("No voice sample in this tab.");
+  }
+  by("preferences").addEventListener("close", () => { if (capture) forgetVoice(); });
+  window.addEventListener("pagehide", forgetVoice);
+  by("voice-sample").onclick = async () => {
+    if (capture || voiceProfile) return forgetVoice();
+    if (WM.prefs().private) return voiceStatus("Voice matching is paused in private mode.");
+    const job = capture = {};
+    voiceStatus("Waiting for microphone permission…");
+    try {
+      const device = by("mic").value;
+      job.stream = await navigator.mediaDevices.getUserMedia({
+        audio: device ? { deviceId: { exact: device } } : true,
+      });
+      if (capture !== job) return releaseVoice(job);
+      const ctx = job.context = new AudioContext({ sampleRate: 16000 });
+      await ctx.audioWorklet.addModule("/captions-worklet.js");
+      if (capture !== job) return;
+      const input = new AudioWorkletNode(ctx, "caption-input", { channelCount: 1, channelCountMode: "explicit" });
+      const pcm = new Float32Array(12 * 16000);
+      let offset = 0;
+      job.timer = setTimeout(() => {
+        if (capture === job) {
+          forgetVoice();
+          voiceStatus("Microphone timed out. Check your input and retry.");
+        }
+      }, 20000);
+      input.port.onmessage = async ({ data }) => {
+        if (capture !== job || offset >= pcm.length) return;
+        pcm.set(data, offset);
+        offset += data.length;
+        voiceStatus("Speak naturally · " + Math.ceil((pcm.length - offset) / 16000) + " seconds left");
+        if (offset < pcm.length) return;
+        releaseVoice(job);
+        voiceStatus("Checking the sample on your Mac…");
+        try {
+          const result = await request("/api/voice-sample", { method: "POST", body: wav(pcm) });
+          if (capture !== job) return;
+          capture = null;
+          if (!result.profile || WM.prefs().private) return forgetVoice();
+          voiceProfile = result.profile;
+          by("speech-speakers").checked = true;
+          remember.call(by("speech-speakers"));
+          voiceStatus("Ready for review in this tab. Look for “Possibly you” after recording.");
+        } catch (error) {
+          if (capture !== job) return;
+          forgetVoice();
+          voiceStatus(error.message);
+        }
+      };
+      ctx.createMediaStreamSource(job.stream).connect(input).connect(ctx.destination);
+      await ctx.resume();
+    } catch (error) {
+      if (capture !== job) return;
+      forgetVoice();
+      voiceStatus("Couldn’t capture a sample. Check the microphone and permissions.");
+    }
+  };
   function configure(status) {
+    forgetVoice();
+    by("voice-setup").hidden = !(status.voice_match && status.speakers);
     // Carry forward unambiguous, previously accepted single edits on upgrade.
     const legacy = pending();
     for (const [heard, saved] of legacy) {
@@ -324,7 +399,9 @@ window.SpeechPilot = (() => {
       verify: !preview && opts.model === "qwen-1.7b" ? "1" : "0",
       preview: preview ? "1" : "0",
     });
-    return request("/api/transcribe?" + query, { method: "POST", body: wav(pcm) });
+    const headers = !preview && opts.speakers && voiceProfile && !WM.prefs().private
+      ? { "X-Wingman-Voice": voiceProfile } : {};
+    return request("/api/transcribe?" + query, { method: "POST", headers, body: wav(pcm) });
   }
   async function start(stream, opts) {
     if (!opts.model || !opts.captions) return;
@@ -471,7 +548,7 @@ window.SpeechPilot = (() => {
       const fields = report.segments.map((line) => {
         const label = document.createElement("label");
         const info = document.createElement("span");
-        info.textContent = [time(line.start_ms), line.language, line.speaker, ...line.warnings]
+        info.textContent = [time(line.start_ms), line.language, line.speaker, line.possible_owner && "Possibly you", ...line.warnings]
           .filter(Boolean)
           .join(" · ");
         if (line.warnings.length) info.className = "speech-warning";
