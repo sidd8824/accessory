@@ -525,13 +525,16 @@ function run(fn) {
 function voiceAudit(segments) {
   const labels = new Map([
     ["possible", "Possibly you"], ["no_match", "No confident match"],
-    ["unclear", "Skipped · unclear speaker"], ["duration", "Skipped · outside 3–20 seconds"],
+    ["unclear", "Skipped · unclear speaker"], ["duration", "Skipped · under 3 seconds of clear speech"],
+    ["coverage", "Skipped · insufficient speaker coverage"], ["multiple", "Skipped · overlapping speakers"],
+    ["no_speech_turn", "Skipped · no speaker detected"],
     ["limit", "Skipped · comparison limit"], ["unavailable", "Comparison unavailable"],
   ]);
   return segments.flatMap(line => {
     if (!labels.has(line.voice_check)) return [];
     const speaker = /^Speaker [0-9]+$/.test(line.speaker) ? line.speaker : "Unclear";
-    return [time(line.start_ms) + " · " + speaker + " · " + labels.get(line.voice_check)];
+    const group = Number.isInteger(line.voice_group) ? " · Group " + line.voice_group : "";
+    return [time(line.start_ms) + " · " + speaker + group + " · " + labels.get(line.voice_check)];
   });
 }
 
@@ -1045,9 +1048,10 @@ function renderSaved(expand) {
     }
     if (entry.voiceChecks?.length) {
       const log = make("details", "", "fixes-group");
-      const matches = entry.voiceChecks.filter(line => line.endsWith("Possibly you")).length;
+      const matches = new Set(entry.voiceChecks.filter(line => line.endsWith("Possibly you"))
+        .map((line, i) => line.match(/Group \d+/)?.[0] || i)).size;
       log.append(make("summary", "Voice review · " + matches + (matches === 1 ? " possible match" : " possible matches")));
-      log.append(make("p", "Estimates only. A voice match does not assign work or verify identity.", "subtle"));
+      log.append(make("p", "Lines in a group share one comparison. Estimates cannot assign work or verify identity.", "subtle"));
       for (const line of entry.voiceChecks) log.append(make("p", line, "subtle"));
       group.append(log);
     }

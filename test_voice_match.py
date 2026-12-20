@@ -38,3 +38,30 @@ class SpeakerChecks(unittest.TestCase):
         report = {"segments": [], "notices": []}
         annotate(report, wav(5), "bad!")
         self.assertIn("unavailable", report["notices"][0])
+
+    @patch("voice_match.vectors", return_value=[[1, 0]])
+    def test_contiguous_short_passages_share_one_check(self, extract):
+        report = {"segments": [dict(start_ms=a, end_ms=b, speaker=s) for a,b,s in [
+            (0,1800,"Speaker 1"), (1900,4200,"Speaker 1"), (4200,5600,"Speaker 2"),
+            (5600,7500,"Speaker 1"), (7500,9000,"Unclear")]], "notices":[]}
+        annotate(report, wav(9), base64.b64encode(unit([1, 0])).decode())
+        self.assertEqual([s["voice_check"] for s in report["segments"]],
+                         ["possible", "possible", "duration", "duration", "unclear"])
+        self.assertEqual([s.get("voice_group") for s in report["segments"]], [1, 1, None, None, None])
+        self.assertEqual(len(extract.call_args.args[0][0]), 4100*16)
+
+    def test_speaker_boundary_and_padding(self):
+        from speech import speaker_evidence, samples
+        row = dict(start_ms=0, end_ms=4000)
+        speaker_evidence(row, [(0,3900,"Speaker 1"),(3700,4000,"Speaker 2")], samples(wav(4)))
+        self.assertEqual(row["voice_spans"], [[0,3700]])
+        for sample, expected in [(0, "Speaker 1"), (1500, "Mixed / unclear")]:
+            row = dict(start_ms=0, end_ms=4000)
+            speaker_evidence(row, [(0,2300,"Speaker 1")], samples(wav(4,sample)))
+            self.assertEqual(row["speaker"], expected)
+
+    @patch("voice_match.vectors", return_value=[[1,0],[0,1]])
+    def test_long_passage_requires_consistent_windows(self, extract):
+        row = dict(start_ms=0, end_ms=23000, speaker="Speaker 1")
+        annotate({"segments":[row],"notices":[]}, wav(23), base64.b64encode(unit([1,0])).decode())
+        self.assertEqual(row["voice_check"], "no_match")

@@ -232,6 +232,43 @@ def identify(turns, start, end):
     return best
 
 
+def speaker_evidence(line, turns, pcm):
+    """Ignore quiet outer padding, never infer a speaker from neighbouring text."""
+    start, end = line["start_ms"], line["end_ms"]
+    spans = sorted((max(a, start), min(b, end), label) for a, b, label in turns
+                   if max(a, start) < min(b, end))
+    line["speaker"] = identify(turns, start, end)
+    if not spans:
+        line["speaker_issue"] = "no_speech_turn"
+        return
+    if len({s for _, _, s in spans}) != 1:
+        label = line["speaker"]
+        if label == "Mixed / unclear":
+            line["speaker_issue"] = "multiple"
+            return
+        # Tiny boundary spillover may still pass identify(). Only compare
+        # intervals where the dominant speaker is the sole active voice.
+        points = sorted({t for a, b, _ in spans for t in (a, b)})
+        clean = [[a, b] for a, b in zip(points, points[1:])
+                 if {s for left, right, s in spans if left <= a < right} == {label}]
+        if sum(b-a for a, b in clean) >= (end-start)*0.75:
+            line["voice_spans"] = clean
+        else:
+            line["speaker_issue"] = "multiple"
+        return
+    left, right = spans[0][0], max(b for _, b, _ in spans)
+    # A trailing pause can occupy most of the final ASR line. Trim it only
+    # when the excluded samples are quiet and there is a real speech turn.
+    if line["speaker"] == "Mixed / unclear" and right-left >= 500:
+        edges = pcm[max(0, start)*16:left*16] + pcm[right*16:end*16]
+        if max(map(abs, edges), default=0) < 330:
+            line["speaker"] = identify(turns, left, right)
+    if line["speaker"] == "Mixed / unclear":
+        line["speaker_issue"] = "coverage"
+        return
+    line["voice_spans"] = [[a, b] for a, b, _ in spans]
+
+
 def diarize(path):
     paths = speaker_paths()
     if not paths:
@@ -294,7 +331,7 @@ def analyze(audio, model="default", language="auto", speakers=False, preview=Fal
                 if not turns:
                     raise RuntimeError()
                 for line in segments:
-                    line["speaker"] = identify(turns, line["start_ms"], line["end_ms"])
+                    speaker_evidence(line, turns, pcm)
             except (RuntimeError, OSError, subprocess.SubprocessError, ValueError):
                 notices.append("Could not separate speakers. Transcript is still available.")
     _annotate(segments, mixed)

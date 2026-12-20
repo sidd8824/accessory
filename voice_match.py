@@ -106,36 +106,74 @@ def enroll(audio):
     return base64.b64encode(unit([sum(col) for col in zip(*rows)])).decode()
 
 
+# Similarity, not a probability or an authentication decision.
+MATCH_THRESHOLD = 0.65
+
+
+def voice_groups(lines, pcm):
+    """Pool adjacent same-speaker evidence, excluding pauses and repeated frames."""
+    groups = []
+    previous = None
+    for row in lines:
+        row.pop("possible_owner", None)
+        row.pop("voice_group", None)
+        speaker = row.get("speaker") or ""
+        issue = row.get("speaker_issue")
+        if issue or not speaker.startswith("Speaker "):
+            row["voice_check"] = issue or "unclear"
+            previous = None
+            continue
+        row["voice_check"] = "duration"
+        spans = row.get("voice_spans", [[row["start_ms"], row["end_ms"]]])
+        clip = array("h")
+        left = spans[0][0]
+        end = left
+        for a, b in spans:
+            clip.extend(pcm[max(0, a, end)*16:b*16])
+            end = max(end, b)
+        if not clip:
+            previous = None
+            continue
+        if (previous and previous[0] == speaker and 0 <= left-previous[1] <= 1000
+                and len(groups[-1][1]) + len(clip) <= 20*RATE):
+            groups[-1][0].append(row)
+            groups[-1][1].extend(clip)
+        else:
+            groups.append(([row], clip))
+        previous = speaker, end
+    return groups
+
+
 def annotate(report, audio, profile):
-    """Match each sufficiently long, unambiguous passage independently."""
+    """Return review hints only. A long passage must match in every window."""
     try:
         if len(profile) > 5500:
             raise ValueError()
         owner = unit(array("f", base64.b64decode(profile, validate=True)))
-        pcm = samples(audio)
-        candidates = []
-        for row in report["segments"]:
-            row["voice_check"] = "unclear"
-            if not (row.get("speaker") or "").startswith("Speaker "):
+        clips, checks = [], []
+        for rows, clip in voice_groups(report["segments"], samples(audio)):
+            if len(clip) < 3*RATE:
                 continue
-            row["voice_check"] = "duration"
-            start, end = row["start_ms"]*16, row["end_ms"]*16
-            clip = pcm[max(0, start):end]
-            if 3*RATE <= len(clip) <= 20*RATE:
-                row["voice_check"] = "limit"
-                candidates.append((row, clip))
-        if not candidates:
-            report["notices"].append("No clear single-speaker lines of 3–20 seconds to compare.")
+            count = math.ceil(len(clip) / (20*RATE))
+            if len(clips) + count > 20:
+                for row in rows:
+                    row["voice_check"] = "limit"
+                continue
+            checks.append((rows, len(clips), count))
+            clips.extend(clip[i*len(clip)//count:(i+1)*len(clip)//count] for i in range(count))
+        if not clips:
+            report["notices"].append("Need at least three seconds of clear speech from one speaker.")
             return
-        if len(candidates) > 20:
-            report["notices"].append("Voice comparison limited to the first 20 eligible lines.")
-        rows = candidates[:20]
-        for (row, _), vector in zip(rows, vectors([clip for _, clip in rows])):
-            row["voice_check"] = "no_match"
-            if similarity(owner, vector) >= 0.65:
-                row["voice_check"] = "possible"
-                row["possible_owner"] = True
-        report["notices"].append("Possible voice matches are estimates. Check each speaker before saving.")
+        scores = [similarity(owner, v) for v in vectors(clips)]
+        for group, (rows, start, count) in enumerate(checks, 1):
+            possible = min(scores[start:start+count]) >= MATCH_THRESHOLD
+            for row in rows:
+                row["voice_check"] = "possible" if possible else "no_match"
+                if len(rows) > 1:
+                    row["voice_group"] = group
+                if possible:
+                    row["possible_owner"] = True
+        report["notices"].append("Voice matches are estimates. Lines in one group share a comparison.")
     except (ValueError, RuntimeError, TypeError):
         for row in report["segments"]:
             row.pop("possible_owner", None)
