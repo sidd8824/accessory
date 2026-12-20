@@ -254,12 +254,119 @@ function appendRecording(group, entry) {
   group.append(details);
 }
 
+// Fold only equivalent statements with the same evidence. Do not combine
+// similar names, competing amounts, separate dates or independent assignments.
+function organizeRecording(items) {
+  const remove = new Set();
+  const tasks = items.filter(i => i.kind === "Action items");
+  const notes = items.filter(i => i.kind === "Notes");
+  const normal = text => (text || "").trim().replace(/[.]$/, "").toLowerCase().replace(/\bthe /g, "");
+  const same = (a, b) => a.source && a.source === b.source && !a.reviewPair && !b.reviewPair;
+  function fold(duplicate, target) {
+    if (duplicate.uncertain) {
+      target.uncertain = true;
+      target.reason ||= duplicate.reason;
+    }
+    remove.add(duplicate);
+  }
+  for (const task of tasks) {
+    const [owner, due] = (task.detail || "").split(" · ");
+    const name = owner.replace(/ \(speaker\)$/, "");
+    const claim = normal(name + " will " + task.text + (due ? " by " + due : ""));
+    for (const n of notes) {
+      if (!n.financial && !n.status && !n.detail && same(n, task) && normal(n.text) === claim) fold(n, task);
+    }
+    if (!due) continue;
+    for (const event of items) {
+      if (event.kind !== "Schedule" || event.status || !same(event, task)) continue;
+      if (normal(event.text) === normal(due) && normal(event.detail) === normal(due) &&
+          tasks.filter(t => same(event, t) && t.detail?.endsWith(" · " + due)).length === 1)
+        fold(event, task);
+    }
+  }
+  for (const n of notes.filter(i => i.financial)) {
+    const decision = n.text.match(/^we (?:decided|agreed) to (increase|raise|reduce|lower|set) (?:the |our )?budget to (?:₹([\d,]+)|([\d,]+) rupees?)[.]?$/i);
+    if (!decision) continue;
+    const decisionSource = n.source;
+    const amount = (decision[2] || decision[3]).replaceAll(",", "");
+    // Older drafts can retain a numeric fragment plus an unsafe full-line
+    // correction. Require a matching prefix, multiplier, value and timestamp.
+    const tens = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+    const prefix = normal(n.text).split(" budget to ")[0] + " budget to ";
+    const parts = notes.filter(i => i.financial && i.uncertain && normal(i.text).startsWith(prefix)
+      && tens.includes(normal(i.text).slice(prefix.length)));
+    const continuations = items.filter(i => i.kind === "Suggested transcript fixes" &&
+      i.source && n.source?.split(", ").includes(i.source) &&
+      /^“thousand rupees?[. ]/i.test(i.text) &&
+      i.text.match(/→ “([\d,]+) rupees?”$/i)?.[1].replaceAll(",", "") === amount);
+    if (parts.length === 1 && parts[0].source && continuations.length === 1 &&
+        tens.indexOf(normal(parts[0].text).slice(prefix.length)) * 10000 === Number(amount)) {
+      const tail = continuations[0];
+      fold(parts[0], n);
+      n.source = [...new Set([...n.source.split(", "), parts[0].source])].sort().join(", ");
+      n.reason = "Check the amount. The number and ‘thousand rupees’ were split across lines.";
+      // Only drop a multi-clause replacement when the related tasks are retained.
+      const original = normal(tail.text.split("” →")[0]);
+      const covered = tasks.filter(t => original.includes(normal(t.text)));
+      const owner = tail.text.match(/\b([A-Z][a-z]+) will (\w+)/);
+      const linked = owner && tasks.filter(t => normal(t.text).startsWith(owner[2].toLowerCase() + " "));
+      if (covered.length && linked?.length === 1) {
+        linked[0].uncertain = true;
+        linked[0].reason = "Check the name heard as " + owner[1] + " before assigning this task.";
+        remove.add(tail);
+      }
+    }
+    for (const task of tasks) {
+      if (!decisionSource || decisionSource !== task.source || task.reviewPair || task.status || !/^(?:Mixed \/ unclear|Unclear)?$/.test(task.detail || "")) continue;
+      const action = task.text.match(/^(increase|raise|reduce|lower|set) ([\w -]*?)budget to (?:₹([\d,]+)|([\d,]+) rupees?)[.]?$/i);
+      if (!action || action[1].toLowerCase() !== decision[1].toLowerCase() ||
+          (action[3] || action[4]).replaceAll(",", "") !== amount) continue;
+      const project = normal(action[2]);
+      if (project && !notes.some(i => normal(i.text).includes("discussed " + project))) continue;
+      fold(task, n);
+    }
+  }
+  // A proposed one-number substitute for a long sentence can erase unrelated work.
+  for (const item of items.filter(i => i.kind === "Suggested transcript fixes")) {
+    const span = item.text.match(/^“(.+)” → “(.+)”$/u);
+    if (span && span[1].split(/\s+/).length > Math.max(5, 2 * span[2].split(/\s+/).length)) {
+      item.text = "Check the wording at " + item.source + " before relying on this suggestion.";
+      item.detail = "";
+      item.reason = "The proposed replacement would remove part of a sentence.";
+      item.uncertain = true;
+    }
+  }
+  const people = new Set();
+  for (const n of notes) {
+    const match = n.text.match(/\b([A-Z][a-z'-]+) and (?:I|the speaker|speaker) discussed\b/);
+    if (match) {
+      people.add(match[1]);
+      if (n.uncertain) {
+        n.title = "Discussion";
+        n.reason = ["Check the participant’s name heard as " + match[1] + ".", n.reason].filter(Boolean).join(" ");
+      }
+    }
+  }
+  for (const task of tasks) {
+    const owner = task.detail?.split(" · ")[0];
+    if (task.uncertain && owner && /^[A-Z][a-z'-]+$/.test(owner) && people.size && !people.has(owner))
+      task.reason = [task.reason, "Check whether " + owner + " and " + [...people].join(", ") + " are different people."].filter(Boolean).join(" ");
+  }
+  return items.filter(i => !remove.has(i));
+}
+
 function noteTitle(items) {
   const first = items[0];
   if (!first) return "";
   const schedule = items.filter(i => i.kind === "Schedule");
   const actions = items.filter(i => i.kind === "Action items");
   const qs = items.filter(i => i.kind === "Questions");
+  const discussion = items.filter(i => i.kind === "Notes").map(i =>
+    i.text.match(/\bdiscussed (?:the |our )?([\w -]{2,55} (?:prototype|project|launch|design|roadmap))(?= (?:yesterday|today)\b|[.,!?]|$)/i)?.[1]).filter(Boolean);
+  if (discussion.length === 1) {
+    const subject = discussion[0].replace(/\b[a-z]/g, c => c.toUpperCase());
+    return subject + (actions.length ? " Planning" : " Discussion");
+  }
   const budget = items.find(i => ["Approved budget", "Final budget", "Budget"].includes(i.title));
   if (budget) return (budget.title === "Approved budget" ? "Approved budget · " : "Budget · ") + budget.text.split(" ")[0];
   const reassign = items.find(i => i.title === "Reassignment");
@@ -280,7 +387,9 @@ function noteTitle(items) {
     topic = event.text.includes(" · ") ? event.text.split(" · ").slice(1).join(" · ") :
       event.text.replace(/ with .*\(check surname\)$/, "");
     const when = (event.detail || "").replace(/ \(tentative.*\)$/i, " (tentative)");
-    if (when) topic += " · " + when;
+    if (when && topic.toLowerCase() === when.toLowerCase() && actions.length === 1 &&
+        actions[0].detail?.endsWith(" · " + when)) topic = actions[0].text;
+    if (when && topic.toLowerCase() !== when.toLowerCase()) topic += " · " + when;
   } else if (actions.length) {
     topic = actions.slice(0, 2).map(i => i.text.replace(/^(?:only )?(?:work on|complete|handle|prepare|continue working on) (?:the )?/i, "")).join(" & ");
     if (actions.length > 2) topic += " +" + (actions.length - 2);
@@ -1195,7 +1304,7 @@ function structured(result, segments) {
         source: time(segment.start_ms),
       });
   }
-  return items;
+  return organizeRecording(items);
 }
 
 function lock(active) {

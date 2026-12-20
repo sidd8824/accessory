@@ -71,6 +71,45 @@ const { chromium } = require("playwright-core");
     assert.equal(afterReload.draft, false);
     assert.equal(afterReload.items[1].text, "marketing · ₹15,000 remaining");
     assert.equal(afterReload.items[2].detail, "9:30 AM");
+    // Cross-line budget, repeated task summaries and a bare deadline.
+    await page.evaluate(() => {
+      const common = {uncertain:true, source:"00:00, 00:07", detail:""};
+      const note = (text, props = {}) => ({...common, kind:"Notes", text, ...props});
+      const task = (text, detail) => ({...common, kind:"Action items", text, detail});
+      const items = organizeRecording([
+        note("Yesterday, Rina and I discussed the atlas prototype."),
+        note("We decided to increase the budget to sixty.", {financial:true, source:"00:04"}),
+        note("We decided to increase the budget to 60,000 rupees.", {financial:true}),
+        note("I will finish the document by Friday"),
+        task("Finish document", "I (speaker) · Friday"),
+        task("Handle drawings", "Mira"),
+        task("Increase atlas prototype budget to 60,000 rupees", "Mixed / unclear"),
+        {...common, kind:"Schedule", text:"Friday", detail:"Friday"},
+        {...common, kind:"Suggested transcript fixes", source:"00:07",
+         text:"“Thousand rupees. I will finish the document by Friday and Myra will handle drawings.” → “60,000 rupees”"},
+      ]);
+      const checks = voiceAudit([
+        {speaker:"Speaker 1", start_ms:0, voice_check:"possible", text:"not stored", profile:"private"},
+        {speaker:"Speaker 2", start_ms:5000, voice_check:"no_match"},
+        {speaker:"Mixed / unclear", start_ms:8000, voice_check:"unclear"},
+      ]);
+      saveNote(noteTitle(items), items, "Local speech", Date.now(), "", checks);
+    });
+    await page.reload();
+    const cleaned = await page.evaluate(() => Recorder.notes()[0]);
+    assert.equal(cleaned.draft, true);
+    assert.equal(cleaned.items.length, 4);
+    assert.equal(cleaned.title, "Atlas Prototype Planning");
+    assert.equal(cleaned.items.filter(i => i.financial).length, 1);
+    assert.equal(cleaned.items[2].detail, "I (speaker) · Friday");
+    assert.match(cleaned.items[3].reason, /Myra.*Mira.*Rina/);
+    assert.deepEqual(cleaned.voiceChecks, ["00:00 · Speaker 1 · Possibly you",
+      "00:05 · Speaker 2 · No confident match", "00:08 · Unclear · Skipped · unclear speaker"]);
+    assert(!JSON.stringify(cleaned).includes("not stored"));
+    assert.equal(await page.evaluate(() => organizeRecording([
+      {kind:"Notes", text:"I will handle design", source:"00:01"},
+      {kind:"Action items", text:"Handle design", detail:"I (speaker)", source:"00:04"},
+    ]).length), 2);
     assert.deepEqual(errors, []);
     console.log("Financial draft review, cross-note updates, command edits, deadline recalculation and confirm passed.");
   } finally {
